@@ -19,7 +19,7 @@
 
   async function start(data) {
     if (!globalThis.HM_DATA) {
-      document.getElementById('root').innerHTML = '<div class="title"><div class="wrap"><div class="hero"><div class="ball"></div><div><h1>하드우드 매니저</h1><p>실제 NBA 기록을 불러오는 중…</p></div></div></div></div>';
+      document.getElementById('root').innerHTML = '<div class="title"><header class="th"><div class="thw"><div class="ball"></div><div class="tht"><h1>하드우드 매니저</h1><p>실제 NBA 기록을 불러오는 중…</p></div></div></header><div class="ldbar"><i></i></div></div>';
       try {
         const r = await fetch('data/nba.json');
         if (!r.ok) throw new Error('HTTP ' + r.status);

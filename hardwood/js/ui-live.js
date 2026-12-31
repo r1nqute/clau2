@@ -341,8 +341,8 @@
   }
   A.lvSkipMenu = () => {
     const lv = App.live, game = lv.game, was = !lv.paused; App.pauseLive(); liveUpdate(true); lv.skipRun = was;
-    const b = (act, to, t, d) => `<button class="btn" style="justify-content:flex-start;padding:12px;flex-wrap:wrap;gap:8px" data-act="${act}" data-to="${to}"><b>${t}</b><span class="muted small">${d}</span></button>`;
-    App.modal('건너뛰기', `<div class="grid">${b('liveSkip', 'q', game.q < 4 ? `${game.q + 1}쿼터까지` : '이 쿼터 끝까지', '')}${game.q < 4 || (game.q === 4 && game.clock > 300) ? b('liveSkip', 'clutch', '4쿼터 막판까지', '5분 남았을 때 멈춰 보여 줍니다') : ''}${b('liveEnd', '', '경기 끝까지', '결과를 바로 봅니다')}</div>`);
+    const b = (act, to, t, d) => `<button class="opt" data-act="${act}" data-to="${to}"><b>${t}</b>${d ? `<span class="muted small">${d}</span>` : ''}</button>`;
+    App.modal('건너뛰기', `<div class="opts">${b('liveSkip', 'q', game.q < 4 ? `${game.q + 1}쿼터까지` : '이 쿼터 끝까지', '')}${game.q < 4 || (game.q === 4 && game.clock > 300) ? b('liveSkip', 'clutch', '4쿼터 막판까지', '5분 남았을 때 멈춰 보여 줍니다') : ''}${b('liveEnd', '', '경기 끝까지', '결과를 바로 봅니다')}</div>`);
   };
   A.liveEnd = () => { App.closeModal(); rush(() => false); finishLive(); };
   A.liveSkip = el => {

@@ -48,8 +48,8 @@
   let useLS = false;
 
   function metaOf(G) {
-    const t = G.teams[G.userTid];
-    return { id: G.saveId, slot: slotOf(G.saveId), name: `${t.ko} · ${G.manager.name}`, team: t.abbr, colors: t.colors, season: G.season, date: G.date, phase: G.phase, updated: Date.now(), start: G.startYear };
+    const t = G.teams[G.userTid], r = HM.L.rec(G, t.tid);
+    return { id: G.saveId, rec: r && r.w + r.l ? `${r.w}승 ${r.l}패` : '', slot: slotOf(G.saveId), name: `${t.ko} · ${G.manager.name}`, team: t.abbr, colors: t.colors, season: G.season, date: G.date, phase: G.phase, updated: Date.now(), start: G.startYear };
   }
 
   const S = {

@@ -24,29 +24,31 @@
     <div class="small faint">${new Date(m.updated).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 저장 ${where(m)}</div></div>`;
 
   // ---------- 타이틀: 이어하기 ----------
-  function titleHtml(s, note) {
-    const filled = []; const empty = [];
-    for (let n = 1; n <= N; n++) (s.by[n] ? filled : empty).push(n);
-    const row = (n, m) => `<div class="slot-row"><span class="slot-no">${n}</span>${info(m)}
-      <div class="slot-acts"><button class="btn pri sm" data-act="loadSave" data-id="${esc(m.id)}">불러오기</button><button class="btn sm danger" data-act="delSave" data-id="${esc(m.id)}">삭제</button></div></div>`;
-    const leg = s.legacy.map(m => `<div class="slot-row"><span class="slot-no">-</span>${info(m)}
-      <div class="slot-acts"><button class="btn pri sm" data-act="loadSave" data-id="${esc(m.id)}">불러오기</button><button class="btn sm danger" data-act="delSave" data-id="${esc(m.id)}">삭제</button></div></div>`).join('');
-    if (!filled.length && !leg && !note) return '';
-    return `<div class="card"><h2>이어하기 <span class="r small muted">저장 슬롯 ${filled.length}/${N}</span></h2>
-      ${filled.length ? `<div class="slot-list">${filled.map(n => row(n, s.by[n])).join('')}</div>` : ''}
-      ${empty.length && filled.length ? `<div class="small muted" style="margin-top:8px">빈 슬롯: ${empty.join(', ')}</div>` : ''}
-      ${leg ? `<h3 style="margin-top:12px">이전 방식 저장</h3><p class="small muted" style="margin:0 0 6px">불러오면 빈 슬롯으로 옮겨집니다.</p><div class="slot-list">${leg}</div>` : ''}
-      ${note ? `<p class="small muted" style="margin:10px 0 0">${note}</p>` : ''}</div>`;
+  const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : m < 10080 ? `${Math.round(m / 1440)}일 전` : new Date(ms).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }); };
+  const importBtn = '<label class="btn sm"><input type="file" accept="application/json,.json" style="display:none" data-change="importSave">저장 파일 불러오기</label>';
+  // 마지막에 한 게임은 크게, 나머지는 목록으로
+  function titleHtml(s) {
+    const all = Object.values(s.by).concat(s.legacy).sort((a, b) => (b.updated || 0) - (a.updated || 0)); if (!all.length) return '';
+    const no = m => St.slotOf(m.id) ? `슬롯 ${St.slotOf(m.id)}` : '이전 방식 저장', [m, ...rest] = all;
+    const row = x => `<div class="slot-row"><span class="slot-no">${St.slotOf(x.id) || '-'}</span>${info(x)}
+      <div class="slot-acts"><button class="btn pri sm" data-act="loadSave" data-id="${esc(x.id)}">불러오기</button><button class="btn sm danger" data-act="delSave" data-id="${esc(x.id)}">삭제</button></div></div>`;
+    return `<section class="rz" style="${App.tstyle({ colors: m.colors || ['#555555', '#cccccc'] })}"><span class="tbadge lg">${esc(m.team)}</span>
+        <div class="rz-i"><b>${esc(m.name)}</b><span>${U.seasonLabel(m.season)} · ${U.fmtDate(m.date).replace(/^\d+년 /, '')} · ${App.phaseTxt(m.phase)}${m.rec ? ` · ${esc(m.rec)}` : ''}</span><span class="rz-s">${no(m)} · ${ago(m.updated)} 저장${m.cloud ? ` · ${I('cloud', 'sm')} 클라우드` : ''}</span></div>
+        <div class="rz-b"><button class="btn pri" data-act="loadSave" data-id="${esc(m.id)}">${I('play')}이어서 하기</button><button class="iconbtn" data-act="delSave" data-id="${esc(m.id)}" aria-label="이 저장 삭제" title="이 저장 삭제">${I('close')}</button></div></section>
+      ${rest.length ? `<details class="card rzl" ${rest.length < 3 ? 'open' : ''}><summary>다른 저장 ${rest.length}개<span class="small muted">슬롯 ${Object.keys(s.by).length}/${N} 사용</span></summary><div class="slot-list">${rest.map(row).join('')}</div>${s.legacy.length ? '<p class="small muted" style="margin:8px 0 0">번호가 없는 저장은 불러오면 빈 슬롯으로 옮겨집니다.</p>' : ''}</details>` : ''}`;
   }
   App.afters.title = async () => {
+    App.newSeek();
     const el = document.getElementById('saves'); if (!el) return;
     const s0 = await slots(true);
-    el.innerHTML = titleHtml(s0, `${I('cloud', 'sm')} 클라우드 저장을 확인하는 중…`);
+    const note = document.getElementById('savesNote'), say = t => { if (note) note.innerHTML = `<span>${t}</span>${importBtn}`; };
+    el.innerHTML = titleHtml(s0); say(`${I('cloud', 'sm')} 클라우드 저장을 확인하는 중…`);
     App.newSlotRender();
     const s = await slots(false);
     if (document.getElementById('saves') !== el) return;
     const err = St.cloud && St.cloud.status().err;
-    el.innerHTML = titleHtml(s, s.cloud ? (err ? `${I('warn', 'sm')} 클라우드 목록을 읽지 못했습니다: ${esc(err)}` : `${I('cloud', 'sm')} 클라우드 저장이 켜져 있습니다. 진행할 때마다 이 기기와 클라우드(내 계정에만 보임)에 함께 저장됩니다.`) : '이 화면에서는 브라우저에만 저장됩니다. 브라우저 데이터가 지워지면 사라지니, 가끔 설정의 "파일로 내보내기"로 백업하세요.');
+    el.innerHTML = titleHtml(s);
+    say(s.cloud ? (err ? `${I('warn', 'sm')} 클라우드 목록을 읽지 못했습니다: ${esc(err)}` : `${I('cloud', 'sm')} 진행할 때마다 이 기기와 클라우드(내 계정에만 보임)에 함께 저장됩니다.`) : `${I('device', 'sm')} 이 화면에서는 브라우저에만 저장됩니다. 브라우저 자료를 지우면 사라지니, 가끔 설정에서 "파일로 내보내기"로 백업하세요.`);
     App.newSlotRender();
   };
   // 새 게임: 저장할 슬롯 고르기

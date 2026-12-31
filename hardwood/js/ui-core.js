@@ -319,7 +319,7 @@
       opts.push(['next', '개막까지', '']); opts.push(['day', '하루', '']);
     }
     if (!opts.length) opts.push(['next', App.contLabel(), '']);
-    App.modal('진행 방식', `<div class="grid">${opts.map(o => `<button class="btn" style="justify-content:flex-start;padding:12px;flex-wrap:wrap;gap:8px" data-act="cont" data-mode="${o[0]}"><b>${o[1]}</b><span class="muted small">${o[2]}</span></button>`).join('')}</div>
+    App.modal('진행 방식', `<div class="opts">${opts.map(o => `<button class="opt" data-act="cont" data-mode="${o[0]}"><b>${o[1]}</b>${o[2] ? `<span class="muted small">${o[2]}</span>` : ''}</button>`).join('')}</div>
       <div class="row" style="margin-top:12px"><a class="lnk small" href="#/settings/auto" data-act="closeModalGo">자동 진행(턴 끄기) 설정 ›</a></div>`);
   };
   App.acts.closeModalGo = el => { App.closeModal(); App.go(el.getAttribute('href')); };

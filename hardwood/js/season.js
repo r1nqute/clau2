@@ -266,12 +266,14 @@
     { lv: 5, txt: '파이널 진출, 그 이상 — 우승에 도전하라' },
   ];
   // 전력 순위로 본 이번(다음) 시즌 목표 단계
-  function expLevel(G) {
+  function expLevel(G, tid = G.userTid) {
     const n = G.teams.length;
     const ranked = G.teams.map(t => ({ tid: t.tid, s: L.strength(G, t.tid) })).sort((a, b) => b.s - a.s);
-    const r = ranked.findIndex(x => x.tid === G.userTid) / n;
+    const r = ranked.findIndex(x => x.tid === tid) / n;
     return { n, ranked, lv: r < 0.1 ? 5 : r < 0.24 ? 4 : r < 0.47 ? 3 : r < 0.7 ? 2 : 1 };
   }
+  // 새 게임 화면에서 미리 보여 줄 구단의 목표
+  function goalFor(G, tid) { const { n, ranked, lv } = expLevel(G, tid); return { n, lv, rank: ranked.findIndex(x => x.tid === tid) + 1, txt: EXP[lv - 1].txt }; }
   function setExpectation(G) {
     const { n, ranked, lv } = expLevel(G);
     ranked.forEach((x, i) => { G.teams[x.tid].preRank = i + 1; }); // 시즌 전 전력 순위(올해의 감독 계산에 쓴다)
@@ -1200,7 +1202,7 @@
   }
 
   HM.Season = {
-    coachName, nextUserGame, postDue, seriesHome, coachOfYear, coachRace, awardRace, allNbaTeams, doLottery, lotteryOdds, lastTops, ensurePlayable, dailyUpdates, startPostseason, startPlayoffs, endSeason,
+    goalFor, coachName, nextUserGame, postDue, seriesHome, coachOfYear, coachRace, awardRace, allNbaTeams, doLottery, lotteryOdds, lastTops, ensurePlayable, dailyUpdates, startPostseason, startPlayoffs, endSeason,
     calendar, genSchedule, setupSeason, standings, gamesBehind, userGameToday, day, makeGame, record, playGameQuick, afterPostseasonGame,
     startDraft, draftPlayer, draftUntilUser, finishDraft, endResign, newSeason, autoSet, autoDraftAll, autoResignUser,
     watchList, shortlist, matchWatch, watchHits, watchSummary, scanFA, mgrSet, injure, injRisk, seasonLine, msg, news, welcome, roundName, tradeText, bestOf, KEYS, playoffTeams,

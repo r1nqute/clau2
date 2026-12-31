@@ -63,7 +63,7 @@
         <label class="fld ck"><input type="checkbox" ${o.exp ? 'checked' : ''} data-change="scSet" data-k="exp">올해 계약 만료</label>${any ? '<button class="btn sm" data-act="scReset">조건 지우기</button>' : ''}</div>
         <div class="row pres"><span class="small muted">자주 찾는 조건</span>${Object.entries(PRE).map(([k, v]) => `<button class="btn sm ${o.pre === k ? 'on' : ''}" aria-pressed="${o.pre === k}" data-act="scPre" data-k="${k}">${v[0]}</button>`).join('')}</div></section>
       <section class="card tight">${list.length ? App.rosterTable('scout-' + o.view, list, { tab: o.view, league: true, limit: 120, rowCls: p => p.tid === G_().userTid ? 'me' : App.isShort(p.pid) ? 'short' : '' }) : App.empty('조건에 맞는 선수가 없습니다', '조건을 조금 풀어 보세요')}</section>
-      <p class="note" style="margin-top:10px">${list.length > 120 ? '정렬한 순서로 120명까지 보여 줍니다. ' : ''}줄 끝의 ⌄(또는 이름 위 오른쪽 단추)를 누르면 비교·관심 등록·트레이드 제안을 바로 할 수 있습니다. 시장에 새로 나오는 선수를 자동으로 살피려면 <a class="lnk" href="#/fa/alerts">영입 알림</a>을 쓰세요.</p>`;
+      <p class="note" style="margin-top:10px">${list.length > 120 ? '정렬한 순서로 120명까지 보여 줍니다. ' : ''}<span class="hide-m">줄 끝의 ⌄(또는 이름 위 오른쪽 단추)를</span><span class="show-m">선수 줄을</span> 누르면 비교·관심 등록·트레이드 제안을 바로 할 수 있습니다. 시장에 새로 나오는 선수를 자동으로 살피려면 <a class="lnk" href="#/fa/alerts">영입 알림</a>을 쓰세요.</p>`;
   }
   A.scSeg = el => { sc()[el.dataset.k] = el.dataset.v; App.rerender(); };
 
