@@ -126,7 +126,7 @@
   A.newName = el => { App.newSel.name = el.value; };
   A.newProg = el => { App.newSel.prog = el.value; };
   // 폰과 컴퓨터 배치가 바뀌면(태블릿 돌리기 등) 다시 그린다
-  window.matchMedia('(max-width: 860px)').addEventListener('change', () => { if (App.route.name === 'title' && globalThis.HM_DATA && !App.modalOpen) again(); });
+  window.matchMedia(App.PHONE).addEventListener('change', () => { if (App.route.name === 'title' && globalThis.HM_DATA && !App.modalOpen && !App.typing()) again(); });
 
   A.newStart = async () => {
     const sel = App.newSel;

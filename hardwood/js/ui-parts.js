@@ -97,7 +97,7 @@
     return `<div class="cmp"><b class="${better < 0 ? 'on' : ''}">${fmt(a)}</b><span>${label}</span><b class="${better > 0 ? 'on' : ''}">${fmt(b)}</b><i><u class="a ${better < 0 ? 'on' : ''}" style="width:${wa.toFixed(0)}%"></u><u class="b ${better > 0 ? 'on' : ''}"></u></i></div>`;
   };
   App.empty = (txt, sub = '') => `<div class="empty">${txt}${sub ? `<br><span class="small">${sub}</span>` : ''}</div>`;
-  App.isPhone = () => window.matchMedia('(max-width: 860px)').matches;
+  App.isPhone = () => App.phone();
   // 본문 속 이모지는 메시지 엔진에서만 쓴다 → 제목에서 뗀다
   App.plainTitle = s => String(s).replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '');
 })();

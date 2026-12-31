@@ -43,6 +43,10 @@
   App.pct = (a, b) => b ? (a / b * 100).toFixed(1) : '-';
 
   // ---------- 테마(다크 모드) ----------
+  // 휴대폰 배치를 쓰는 화면(눕힌 큰 휴대폰 포함). css/app.css의 @media와 같은 조건이어야 한다
+  App.PHONE = '(max-width: 860px), (max-width: 960px) and (max-height: 480px)';
+  // 글을 넣는 중인지: 화면 키보드로 높이가 바뀌어도 다시 그리지 않는다
+  App.typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   App.themePref = () => { try { return localStorage.getItem('hw-theme') || 'dark'; } catch (e) { return 'dark'; } };
   App.isDark = () => { const t = App.themePref(); return t === 'dark' || (t === 'system' && !!(mq && mq.matches)); };

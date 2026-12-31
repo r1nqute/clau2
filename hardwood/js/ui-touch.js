@@ -2,9 +2,9 @@
 // 내리면 접히는 위 막대, 아래에서 올라오는 창, 기기의 뒤로 단추
 (function () {
   const HM = globalThis.HM, App = HM.App;
-  const mq = window.matchMedia ? window.matchMedia('(max-width: 860px)') : { matches: false };
+  const mq = window.matchMedia ? window.matchMedia(App.PHONE) : { matches: false };
   App.phone = () => mq.matches;
-  if (mq.addEventListener) mq.addEventListener('change', () => { untuck(); if (App.G && !App.live) App.rerender(); });
+  if (mq.addEventListener) mq.addEventListener('change', () => { untuck(); if (App.G && !App.live && !App.typing()) App.rerender(); });
 
   // ---------- 표 ----------
   // 더 볼 칸이 남은 쪽 가장자리를 흐리게 한다
