@@ -6,7 +6,7 @@
   const POSN = { PG: 0, SG: 1, SF: 2, PF: 3, C: 4 };
 
   // ---------- 라인업 ----------
-  // 다섯 명을 PG~C 자리에 놓는다: 원래 포지션에서 가장 덜 벗어나게(같으면 키 순)
+  // 다섯 명을 PG~C 자리에 놓는다: 원래 포지션에서 가장 덜 벗어나게(한 명이 크게 벗어나느니 여럿이 한 칸씩, 같으면 키 순)
   function slotOrder(players) {
     const ps = players.filter(Boolean).slice(0, 5);
     const slots = [null, null, null, null, null];
@@ -16,7 +16,7 @@
     const perm = (arr, k) => {
       if (k === ps.length) {
         let c = 0;
-        for (let i = 0; i < ps.length; i++) c += Math.abs((POSN[ps[i].pos] ?? 2) - arr[i]) * 10 + Math.abs((ps[i].hgt - 180) / 8 - arr[i]) * 0.1;
+        for (let i = 0; i < ps.length; i++) c += ((POSN[ps[i].pos] ?? 2) - arr[i]) ** 2 * 10 + ((ps[i].hgt - 180) / 8 - arr[i]) ** 2 * 0.05;
         if (c < bestCost) { bestCost = c; best = arr.slice(0, ps.length); }
         return;
       }

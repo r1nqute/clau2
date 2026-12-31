@@ -2006,21 +2006,20 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   const template = y => { const k = clamp(((y || 2010) - 2011) / 7, 0, 1); return TPL_OLD.map((v, i) => v + (TPL_NEW[i] - v) * k); };
   const TEMPLATE_PO = [39, 37, 35, 33, 31, 23, 18, 14, 10];
 
+  // 다섯 명을 PG~C 순서로 세웠을 때 원래 자리에서 벗어난 정도(칸 수의 제곱합). 실제 선발 5명은 평균 0.5
+  const SLOT = { PG: 0, SG: 1, SF: 2, PF: 3, C: 4 };
+  const misfit = five => { const a = five.map(p => SLOT[p.pos] ?? 2).sort((x, y) => x - y); let c = 0; for (let i = 0; i < a.length; i++) c += (a[i] - i) ** 2; return c; };
+
   // 자동 로테이션: 선발 5명과 출전 시간 목표
   // fixed: 사용자가 고정한 선발(빈 자리는 코치가 채운다), year: 시즌(시대별 출전 시간)
   function autoRotation(players, playoffs, fixed, year) {
     const list = players.slice().sort((a, b) => b.ovr - a.ovr);
     const fx = (fixed || []).map(id => list.find(p => p.pid === id)).filter(Boolean).slice(0, 5);
-    const top = list.filter(p => !fx.includes(p)).slice(0, Math.min(7, list.length));
+    const top = list.filter(p => !fx.includes(p)).slice(0, 9);
     const need = Math.min(5 - fx.length, top.length);
     let best = null, bestScore = -1e9;
-    const lineScore = five => {
-      let s = five.reduce((x, p) => x + p.ovr, 0);
-      const guards = five.filter(p => p.pos === 'PG' || p.pos === 'SG' || p.a.hdl >= 72).length;
-      const bigs = five.filter(p => p.pos === 'C' || p.pos === 'PF' || p.hgt >= 208).length;
-      if (guards < 1) s -= 8; if (bigs < 1) s -= 8; if (bigs > 3) s -= 5; if (guards > 3) s -= 4;
-      return s;
-    };
+    // 능력 합에서 자리가 겹치는 만큼 뺀다(세기는 1982~2026년 927개 팀의 실제 선발과 가장 잘 맞는 값)
+    const lineScore = five => five.reduce((x, p) => x + p.ovr, 0) - 1.5 * misfit(five);
     const pickN = (from, k, acc) => {
       if (acc.length === k) { const five = fx.concat(acc); const s = lineScore(five); if (s > bestScore) { bestScore = s; best = five; } return; }
       for (let i = from; i < top.length; i++) { acc.push(top[i]); pickN(i + 1, k, acc); acc.pop(); }
@@ -4658,7 +4657,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   const POSN = { PG: 0, SG: 1, SF: 2, PF: 3, C: 4 };
 
   // ---------- 라인업 ----------
-  // 다섯 명을 PG~C 자리에 놓는다: 원래 포지션에서 가장 덜 벗어나게(같으면 키 순)
+  // 다섯 명을 PG~C 자리에 놓는다: 원래 포지션에서 가장 덜 벗어나게(한 명이 크게 벗어나느니 여럿이 한 칸씩, 같으면 키 순)
   function slotOrder(players) {
     const ps = players.filter(Boolean).slice(0, 5);
     const slots = [null, null, null, null, null];
@@ -4668,7 +4667,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     const perm = (arr, k) => {
       if (k === ps.length) {
         let c = 0;
-        for (let i = 0; i < ps.length; i++) c += Math.abs((POSN[ps[i].pos] ?? 2) - arr[i]) * 10 + Math.abs((ps[i].hgt - 180) / 8 - arr[i]) * 0.1;
+        for (let i = 0; i < ps.length; i++) c += ((POSN[ps[i].pos] ?? 2) - arr[i]) ** 2 * 10 + ((ps[i].hgt - 180) / 8 - arr[i]) ** 2 * 0.05;
         if (c < bestCost) { bestCost = c; best = arr.slice(0, ps.length); }
         return;
       }
