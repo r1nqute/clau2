@@ -338,7 +338,7 @@
     const pool = (pred ? bench.filter(pred) : same.length ? same : bench);
     return pool.sort((a, b) => b.p.ovr - a.p.ovr)[0] || null;
   }
-  // tips: [{id, pri, txt, kind:'sub'|'tac', act()}]
+  // tips: [{id, pri, txt, kind:'sub'|'tac'|'time', act()}]
   function liveTips(game, side) {
     const my = game.T[side], op = game.T[1 - side];
     const q = game.q, clock = game.clock;
@@ -362,6 +362,9 @@
       if (bench.length === 5) tips.push({ id: 'rest', pri: 6, kind: 'sub', txt: `${margin}점 차 — 승부가 기울었습니다. 주전을 쉬게 해 부상 위험을 줄이세요.`, act: () => { game.setCourt(my, bench); my.holdUntil = game.elapsed + 600; } });
     }
     if (q >= 4 && clock <= 300 && margin >= 6 && margin < 18 && my.tac.def === 'press') tips.push({ id: 'unpress', pri: 7, kind: 'tac', txt: '앞서고 있습니다. 압박을 풀고 대인 방어로 실점을 줄이세요.', act: setTac('def', 'man') });
+    // 상대가 몰아치면 작전 시간
+    const run = game.run;
+    if (run && run.side === 1 - side && run.pts >= 8 && game.timeoutsLeft(side) > 0) tips.push({ id: 'time' + Math.floor(game.elapsed / 240), pri: 8.5, kind: 'time', txt: `상대가 ${run.pts}-0으로 몰아칩니다. 작전 시간을 불러 흐름을 끊으세요(${game.timeoutsLeft(side)}번 남음).`, act: () => game.timeout(side) });
     // 체력·파울
     for (const r of my.court) {
       if (r.energy < 0.6 && !late) {
@@ -392,7 +395,7 @@
   function autoAdjust(game, side) {
     const seen = game._coachSeen || (game._coachSeen = {});
     const now = game.elapsed;
-    const tips = liveTips(game, side).slice(0, 2);
+    const tips = liveTips(game, side).filter(t => t.kind !== 'time').slice(0, 2); // 작전 시간은 엔진이 따로 부른다
     const done = [];
     for (const t of tips) {
       if (seen[t.id] && now - seen[t.id] < 180) continue;

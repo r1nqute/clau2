@@ -122,6 +122,8 @@
       this.neutral = !!opt.neutral;
       this.rubber = opt.rubber ?? 0.003;
       this.autoCoach = opt.autoCoach || [false, false];
+      this.hands = opt.hands ?? -1; // 사람이 직접 지휘하는 쪽(작전 시간을 스스로 부른다)
+      this.run = { side: -1, pts: 0 }; // 지금 이어지는 연속 득점
       this.record = !!opt.record || this.live; // 장면 기록(코트 시각화·하이라이트)
       this.plays = [];
       this.possCount = 0;
@@ -258,15 +260,39 @@
     }
 
     endPoss() {
+      this.T[this.poss].ato = 0;
       this.poss = 1 - this.poss;
       this.possCount++;
       const q0 = this.q;
       if (this.clock <= 0.01) this.endPeriod();
+      if (!this.done && this.q === q0) { this.coachTimeout(0); this.coachTimeout(1); }
       // 코치에게 맡긴 쪽은 쿼터가 바뀔 때와 12포제션마다 조정한다
       if (!this.done && HM.Adv && (this.q !== q0 || this.possCount % 12 === 0)) {
         for (const side of [0, 1]) if (this.autoCoach[side]) HM.Adv.autoAdjust(this, side);
       }
       if (!this.done) { this.subs(this.T[0]); this.subs(this.T[1]); }
+    }
+
+    // ---------- 작전 시간 ----------
+    // 한 경기 7번, 4쿼터에는 4번까지, 마지막 3분에는 2번까지. 연장은 2번씩 새로 받는다
+    timeoutsLeft(side) { const t = this.T[side]; return this.done ? 0 : this.q === 4 && this.clock <= 180 ? Math.min(t.timeouts, 2 - (t.lateTO || 0)) : t.timeouts; }
+    // 부르면 두 팀 다섯 명이 조금 쉬고, 상대의 연속 득점이 끊기고, 부른 팀은 다음 공격을 짜서 나온다
+    timeout(side) {
+      if (this.timeoutsLeft(side) < 1) return false;
+      const t = this.T[side];
+      t.timeouts--; if (this.q === 4 && this.clock <= 180) t.lateTO = (t.lateTO || 0) + 1;
+      for (const x of this.T) for (const r of x.court) r.energy = Math.min(1, r.energy + 0.03);
+      t.ato = 1;
+      this.say(side, `${t.name} 작전 시간${this.run.side === 1 - side && this.run.pts >= 7 ? ` — ${this.run.pts}-0으로 밀리던 흐름을 끊습니다` : ''} (${this.timeoutsLeft(side)}번 남음)`, 'time');
+      this.run = { side: -1, pts: 0 };
+      return true;
+    }
+    // 코치가 부르는 작전 시간: 상대가 몰아칠 때, 그리고 막판 마지막 공격 앞에서
+    coachTimeout(side) {
+      if (side === this.hands && !this.autoCoach[side]) return;
+      const t = this.T[side], r = this.run, m = this.score[side] - this.score[1 - side];
+      if (r.side === 1 - side && r.pts >= 8 && (this.q >= 4 || t.timeouts > 3) && Math.random() < (r.pts >= 12 ? 0.9 : 0.4)) this.timeout(side);
+      else if (this.q >= 4 && this.clock <= 24 && this.clock > 3 && this.poss === side && m <= 0 && m >= -3) this.timeout(side);
     }
 
     tick(sec) {
@@ -288,10 +314,12 @@
       if (this.live) this.say(-1, this.q <= 4 ? `${this.q}쿼터 종료 (${this.T[0].abbr} ${this.score[0]} : ${this.score[1]} ${this.T[1].abbr})` : `연장 ${this.q - 4}차 종료`, 'period');
       if (this.q >= 4 && this.score[0] !== this.score[1]) { this.done = true; return; }
       this.q++;
+      this.run = { side: -1, pts: 0 }; // 쿼터 사이에 흐름이 끊긴다
       this.clock = this.q <= 4 ? 720 : 300;
       if (this.q > 4) { this.qScore[0].push(0); this.qScore[1].push(0); }
       for (const t of this.T) {
-        t.tfouls = 0;
+        t.tfouls = 0; t.ato = 0;
+        if (this.q === 4) t.timeouts = Math.min(t.timeouts, 4); else if (this.q > 4) t.timeouts = 2;
         for (const r of t.roster) r.energy = Math.min(1, r.energy + (this.q === 3 ? 0.3 : 0.1));
       }
       this.poss = (this.q === 2 || this.q === 3) ? 1 - this.firstPoss : this.firstPoss;
@@ -300,6 +328,7 @@
 
     addPts(side, n, r) {
       this.score[side] += n;
+      if (this.run.side === side) this.run.pts += n; else this.run = { side, pts: n };
       const qi = this.q - 1;
       this.qScore[side][qi] = (this.qScore[side][qi] || 0) + n;
       r.s.pts += n;
@@ -331,6 +360,7 @@
       let t = e.ortg / 100 + CAL + STRENGTH * ((o - (e.lgO || 0)) - (d - (e.lgD || 0))) / 100;
       if (!this.neutral) t += (off.side === 0 ? 1 : -1) * this.hca / 200;
       t += this.tacticTerm(off, def) / 100;
+      if (off.ato) t += 0.04; // 작전 시간 뒤 짜고 나온 공격
       // 크게 앞선 쪽은 느슨해지고 뒤진 쪽은 몰아친다
       const m = this.score[off.side] - this.score[def.side];
       t -= this.rubber * clamp(m, -30, 30);

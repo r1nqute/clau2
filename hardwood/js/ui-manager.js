@@ -117,37 +117,38 @@
     Object.assign(G.teams[G.userTid].tactics, rt.rec);
     App.toast('상대에 맞춘 전술을 적용했습니다');
     App.autosave();
-    const ug = Season.userGameToday(G);
-    if (App.modalOpen && ug) App.preMatch(ug); else App.rerender();
+    App.rerender();
   };
 
   // ---------- 생중계 코치 조언 ----------
   App.coachUpdate = () => {
     const el = document.getElementById('lv-coach'), lv = App.live; if (!el || !lv) return;
     const M = M_();
-    if (!M.on || !M.live) { el.hidden = true; return; }
+    if (!M.on || !M.live) { el.hidden = true; lv.tips = []; return; }
     el.hidden = false;
+    const put = html => { if (el._h !== html && !App.liveHeld()) { el._h = html; el.innerHTML = html; } }; // 누르는 중에는 단추를 새로 그리지 않는다
     const hd = r => `<h2>${I('whistle')}코치 조언${r ? `<span class="r">${r}</span>` : ''}</h2>`;
-    if (lv.finished) { el.innerHTML = hd() + '<p class="small muted" style="margin:0">경기가 끝났습니다.</p>'; return; }
+    if (lv.finished) { lv.tips = []; put(hd() + '<p class="small muted" style="margin:0">경기가 끝났습니다.</p>'); return; }
     const game = lv.game, side = lv.side, dismissed = lv.dismissed || (lv.dismissed = {});
     const tips = Adv.liveTips(game, side).filter(t => !dismissed[t.id]).slice(0, 3);
     lv.tips = tips;
     const auto = !!game.autoCoach[side];
     const recent = game.log.filter(e => e.kind === 'coach' && e.side === side).slice(-2).reverse();
-    el.innerHTML = `${hd(`<label class="row small" style="gap:6px"><input type="checkbox" id="coachAuto" ${auto ? 'checked' : ''} data-change="coachAuto">코치에게 맡기기</label>`)}
-      ${tips.length ? `<div class="tips">${tips.map(t => `<div>${I(t.kind === 'sub' ? 'swap' : 'board')}<span>${esc(t.txt)}</span><button class="btn sm pri" data-act="tipApply" data-id="${esc(t.id)}">적용</button><button class="iconbtn sm" data-act="tipDismiss" data-id="${esc(t.id)}" aria-label="이 조언 닫기">${I('close', 'sm')}</button></div>`).join('')}</div>` : `<p class="small muted" style="margin:0">${auto ? '코치가 경기를 지켜보며 필요할 때 조정합니다.' : '지금은 특별히 바꿀 것이 없습니다.'}</p>`}
-      ${recent.length ? `<div class="small muted" style="margin-top:6px">${recent.map(e => esc(App.plainTitle(e.text))).join('<br>')}</div>` : ''}`;
+    put(`${hd(`<label class="row small" style="gap:6px"><input type="checkbox" id="coachAuto" ${auto ? 'checked' : ''} data-change="coachAuto">코치에게 맡기기</label>`)}
+      ${tips.length ? `<div class="tips">${tips.map(t => `<div>${I(t.kind === 'sub' ? 'swap' : t.kind === 'time' ? 'clock' : 'board')}<span>${esc(t.txt)}</span><button class="btn sm pri" data-act="tipApply" data-id="${esc(t.id)}">적용</button><button class="iconbtn sm" data-act="tipDismiss" data-id="${esc(t.id)}" aria-label="이 조언 닫기">${I('close', 'sm')}</button></div>`).join('')}</div>` : `<p class="small muted" style="margin:0">${auto ? '코치가 경기를 지켜보며 필요할 때 조정합니다.' : '지금은 특별히 바꿀 것이 없습니다.'}</p>`}
+      ${recent.length ? `<div class="small muted" style="margin-top:6px">${recent.map(e => esc(App.plainTitle(e.text))).join('<br>')}</div>` : ''}`);
   };
   A.tipApply = el => {
     const lv = App.live; if (!lv || !lv.tips) return;
     const t = lv.tips.find(x => x.id === el.dataset.id); if (!t) return;
-    t.act();
     (lv.dismissed || (lv.dismissed = {}))[t.id] = 1;
-    lv.game.say(lv.side, `감독 지시: ${t.txt}`, 'coach');
+    if (t.kind === 'time') return A.liveTime(); // 멈추고 작전 화면으로
+    t.act();
+    lv.game.say(lv.side, `코치 조언 적용: ${t.txt}`, 'coach');
     const tac = lv.game.T[lv.side].tac; Object.assign(G_().teams[G_().userTid].tactics, { pace: tac.pace, focus: tac.focus, def: tac.def, reb: tac.reb });
     App.toast('적용했습니다');
-    App.liveUpdate();
+    App.liveUpdate(true);
   };
-  A.tipDismiss = el => { const lv = App.live; (lv.dismissed || (lv.dismissed = {}))[el.dataset.id] = 1; App.coachUpdate(); };
+  A.tipDismiss = el => { const lv = App.live; (lv.dismissed || (lv.dismissed = {}))[el.dataset.id] = 1; App.liveUpdate(true); };
   A.coachAuto = el => { const lv = App.live; lv.game.autoCoach[lv.side] = el.checked; App.coachUpdate(); };
 })();

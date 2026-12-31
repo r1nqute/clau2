@@ -65,8 +65,7 @@
   }
   // 점수·시계를 장면에 맞춰 바로 바꾼다(나머지 중계 글은 포제션이 끝난 뒤)
   function board(e) {
-    const ps = document.querySelectorAll('#lv-score .pts');
-    if (ps.length === 2 && e.score) { ps[0].textContent = e.score[0]; ps[1].textContent = e.score[1]; }
+    if (e.score) document.querySelectorAll('#lv-score .pts').forEach(p => { p.textContent = e.score[+p.dataset.s]; });
     const n = document.querySelector('#lv-score .mid .num');
     if (n && e.clock !== undefined) n.textContent = `${Math.floor(e.clock / 60)}:${String(e.clock % 60).padStart(2, '0')}`;
   }
@@ -85,7 +84,7 @@
     if (hl.length > (lv.hlSeen || 0)) {
       const nw = hl.slice(lv.hlSeen || 0).filter(h => h.sc >= 3).pop();
       lv.hlSeen = hl.length;
-      if (banner && nw && !lv.finished) App.courtBanner(ID, `🔥 ${nw.cap}`, colors[nw.def ? 1 - nw.e.side : nw.e.side]);
+      if (banner && nw && !lv.finished) App.courtBanner(ID, nw.cap, colors[nw.def ? 1 - nw.e.side : nw.e.side]);
     }
     // 목록은 하이라이트가 늘었을 때만 다시 그린다(누르는 중에 바뀌지 않게)
     const list = document.getElementById('lv-hl');

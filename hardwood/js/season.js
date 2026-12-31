@@ -316,7 +316,7 @@
     const M = mgrSet(G);
     const coach = M.on && M.auto;
     return new Sim.Game({ home: gameTeam(G, g.h, po), away: gameTeam(G, g.a, po), env: L.env(G), playoffs: po, live, hca: hcaFor(G.season), neutral: !!g.neutral,
-      autoCoach: [coach && g.h === G.userTid, coach && g.a === G.userTid], record: g.h === G.userTid || g.a === G.userTid });
+      autoCoach: [coach && g.h === G.userTid, coach && g.a === G.userTid], hands: live ? g.h === G.userTid ? 0 : g.a === G.userTid ? 1 : -1 : -1, record: g.h === G.userTid || g.a === G.userTid });
   }
 
   const INJ = [

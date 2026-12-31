@@ -44,7 +44,7 @@
     return App.panel(`다음 경기 ${App.gameTag(g)}`, `<div class="mhead">${team(me, rm, 'l')}<div class="mv"><b>${g.neutral ? '중립' : g.h === me.tid ? '홈' : '원정'}</b><span>${today ? '오늘' : `${U.dayDiff(G.date, g.date)}일 뒤`}</span><span class="small muted">${U.fmtDate(g.date).replace(/^\d+년 /, '')}</span>${ser ? `<span class="pill warn">시리즈 ${ser.w[ser.h === me.tid ? 0 : 1]}-${ser.w[ser.h === me.tid ? 1 : 0]}</span>` : ''}</div>${team(opp, ro, 'r')}</div>
       ${a && b ? `<div class="cmps">${App.cmpRow('득점', a.pts, b.pts)}${App.cmpRow('실점', a.opp, b.opp, undefined, true)}${App.cmpRow('야투율', a.fgp, b.fgp, v => v.toFixed(1) + '%')}${App.cmpRow('3점 성공률', a.tpp, b.tpp, v => v.toFixed(1) + '%')}${App.cmpRow('리바운드', a.reb, b.reb)}${App.cmpRow('어시스트', a.ast, b.ast)}</div>` : ''}
       <div class="small" style="margin-top:10px"><span class="muted">상대 핵심</span> ${key.map(p => `${App.plink(p)} ${App.ovr(p.ovr)}`).join(' ')}${out.length ? ` <span class="badtx">결장 ${out.map(p => esc(p.name)).join(', ')}</span>` : ''}${prev.length ? `<br><span class="muted">이번 시즌 맞대결</span> ${prev.slice(-3).map(x => App.resLink(x, me.tid)).join(' · ')}` : ''}</div>
-      <div class="row" style="margin-top:12px">${today ? '<button class="btn pri" data-act="cont" data-mode="next">경기 시작</button>' : ''}<a class="btn" href="#/tactics/opponent">상대 분석</a><a class="btn" href="#/tactics">전술판</a></div>`, { cls: 'm-next', ic: 'ball' });
+      <div class="row" style="margin-top:12px">${today ? '<button class="btn pri" data-act="cont" data-mode="next">경기 시작</button>' : ''}<a class="btn" href="#/match">경기 브리핑</a><a class="btn" href="#/tactics">전술판</a></div>`, { cls: 'm-next', ic: 'ball' });
   }
   // 오프시즌·개막 전: 앞으로의 단계
   function steps() {

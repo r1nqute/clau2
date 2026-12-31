@@ -123,11 +123,13 @@
   };
   App.boxTables = gm => gm.res.teams.slice().reverse().sort((a, b) => (b.tid === G_().userTid) - (a.tid === G_().userTid)).map(s => boxTable(s, G_().teams[s.tid])).join('');
   // 팀 기록 비교(왼쪽 원정, 오른쪽 홈)
-  App.gameCompare = gm => {
+  App.gameCompare = (gm, short) => {
     const [H, V] = gm.res.teams, h = totals(H), v = totals(V), pct = (a, b) => b ? a / b * 100 : 0, one = x => x.toFixed(0), p1 = x => x.toFixed(1);
     const rows = [['야투 성공률', pct(v.fgm, v.fga), pct(h.fgm, h.fga), p1], ['3점 성공률', pct(v.tpm, v.tpa), pct(h.tpm, h.tpa), p1], ['3점 성공', v.tpm, h.tpm, one], ['자유투 시도', v.fta, h.fta, one], ['리바운드', v.orb + v.drb, h.orb + h.drb, one], ['공격 리바운드', v.orb, h.orb, one], ['어시스트', v.ast, h.ast, one], ['스틸', v.stl, h.stl, one], ['블록', v.blk, h.blk, one], ['턴오버', v.tov, h.tov, one, true]];
+    const box = `<div class="cmps ${gm.h === G_().userTid ? 'mr' : ''}" style="margin-top:0">`; // 내 팀은 어느 쪽에 있든 파란색
+    if (short) return `${box}${[0, 1, 4, 6, 9].map(i => rows[i]).map(([l, a, b, f, low]) => App.cmpRow(l, a, b, f, !!low)).join('')}</div>`;
     if (V.st && H.st && V.st.pitp !== undefined) rows.push(['페인트존 득점', V.st.pitp, H.st.pitp, one], ['두 번째 기회 득점', V.st.second, H.st.second, one]);
-    return `<div class="cmps" style="margin-top:0">${rows.map(([l, a, b, f, low]) => App.cmpRow(l, a, b, f, !!low)).join('')}</div>`;
+    return `${box}${rows.map(([l, a, b, f, low]) => App.cmpRow(l, a, b, f, !!low)).join('')}</div>`;
   };
   App.scoreHead = (gm, mid) => {
     const G = G_(), H = G.teams[gm.h], V = G.teams[gm.a], [rh, ra] = gm.res.teams, side = (t, s, win, away) => `<a class="tm ${away ? '' : 'away'}" href="#/team/${t.tid}"><span class="tbadge lg" style="${App.tstyle(t)}">${esc(t.abbr)}</span><div><b>${esc(t.ko)}</b><div class="small muted">${gm.neutral ? '중립' : away ? '원정' : '홈'} · ${App.recTxt(t.tid)}</div></div><span class="pts ${win ? '' : 'lose'}">${s.pts}</span></a>`;
@@ -138,7 +140,7 @@
     const n = Math.max(rh.q.length, ra.q.length), row = (t, s, o) => `<tr><td>${App.tchip(G.teams[t])}</td>${Array.from({ length: n }, (_, i) => `<td class="r ${(s.q[i] || 0) > (o.q[i] || 0) ? 'win' : ''}">${s.q[i] ?? 0}</td>`).join('')}<td class="r"><b>${s.pts}</b></td></tr>`;
     return `<table class="t qt"><thead><tr><th></th>${Array.from({ length: n }, (_, i) => `<th class="r">${i < 4 ? `${i + 1}Q` : `연장${n > 5 ? i - 3 : ''}`}</th>`).join('')}<th class="r">합계</th></tr></thead><tbody>${row(gm.a, ra, rh)}${row(gm.h, rh, ra)}</tbody></table>`;
   };
-  App.flowChart = (gm, h = 210) => gm.flow && gm.flow.length > 4 ? Ch.box('flow', { v: gm.flow, step: 30, len: 2880 + (gm.res && gm.res.ot || 0) * 300, up: { name: G_().teams[gm.h].ko, cls: 's2' }, down: { name: G_().teams[gm.a].ko, cls: 's1' } }, { h, label: '점수 차 흐름', table: false }) : '';
+  App.flowChart = (gm, h = 210) => gm.flow && gm.flow.length > 4 ? Ch.box('flow', { v: gm.flow, step: 30, len: 2880 + (gm.res && gm.res.ot || 0) * 300, up: { name: G_().teams[gm.h].ko, cls: gm.h === G_().userTid ? 's1' : 's2' }, down: { name: G_().teams[gm.a].ko, cls: gm.h === G_().userTid ? 's2' : 's1' } }, { h, label: '점수 차 흐름', table: false }) : '';
   const bestOf = (gm, n) => gm.res.teams.flatMap(s => s.players.filter(p => p.min > 0).map(p => ({ s: p, tid: s.tid, r: p.rat ?? Sim.rating(p) }))).sort((a, b) => b.r - a.r).slice(0, n);
   App.gameStars = (gm, n = 6) => `<table class="t"><tbody>${bestOf(gm, n).map(({ s, tid, r }) => { const p = G_().players[s.pid]; return p ? `<tr data-pid="${p.pid}"><td>${App.tchip(G_().teams[tid])} ${App.plink(p)}</td><td class="r small">${s.pts}점 ${s.orb + s.drb}리바 ${s.ast}어시</td><td class="r">${App.ratTxt(r)}</td></tr>` : ''; }).join('')}</tbody></table>`;
   S.game = gid => {
@@ -147,7 +149,7 @@
     const g = G.schedule.find(x => x.gid === +gid) || gm, tab = App.ui.tabs.game || 'sum', kind = App.gameKind(g), me = G.userTid, mine = g.h === me || g.a === me;
     const V = G.teams[gm.a], H = G.teams[gm.h], tabs = [['sum', '요약'], ['box', '박스스코어']].concat(gm.shots ? [['court', '슛 차트·하이라이트']] : []), cur = tabs.some(t => t[0] === tab) ? tab : 'sum';
     const list = mine ? App.myGames().filter(x => x.played) : G.schedule.filter(x => x.date === gm.date && x.played), at = list.findIndex(x => x.gid === +gid), nb = k => list[k] ? `<a class="btn sm" href="#/game/${list[k].gid}">${k < at ? I('left') + '이전 경기' : '다음 경기' + I('right')}</a>` : '';
-    App.head({ title: `${V.ko} ${gm.neutral ? '대' : '@'} ${H.ko}`, sub: `${U.fmtDate(gm.date)}${kind ? ` · ${esc(kind)}` : ' · 정규시즌'}`, acts: nb(at - 1) + nb(at + 1) });
+    App.head({ title: `${V.ko} ${gm.neutral ? '대' : '@'} ${H.ko}`, short: `${V.abbr} ${gm.neutral ? '대' : '@'} ${H.abbr}`, sub: `${U.fmtDate(gm.date)}${kind ? ` · ${esc(kind)}` : ' · 정규시즌'}`, acts: nb(at - 1) + nb(at + 1) });
     const ot = gm.res.ot, ld = gm.res.lead, day = G.schedule.filter(x => x.date === gm.date && x.gid !== +gid && x.played).slice(0, 6);
     const head = `<section class="card">${App.scoreHead(gm, `<b>경기 종료${ot ? ` (${ot > 1 ? ot + '차 ' : ''}연장)` : ''}</b><span>${App.gameTag(g) || '정규시즌'}</span>`)}</section>`;
     const sum = () => `<div class="cols"><div class="stack">${gm.flow ? App.panel('점수 차 흐름', App.flowChart(gm), { ic: 'chart', r: ld ? `리드 바뀜 ${ld.changes}번 · 최대 리드 ${esc(V.abbr)} ${ld.max[1]}점, ${esc(H.abbr)} ${ld.max[0]}점` : '' }) : ''}${App.panel('팀 기록 비교', `<div class="mhead" style="margin-bottom:8px"><div class="mt l">${App.tchip(V)}</div><div class="mv"></div><div class="mt r">${App.tchip(H)}</div></div>` + App.gameCompare(gm), { ic: 'chart' })}</div>

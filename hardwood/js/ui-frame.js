@@ -16,7 +16,7 @@
       { ic: 'chart', t: '데이터 허브', subs: [['data', '팀 분석'], ['data/players', '선수 효율'], ['data/trend', '시즌 흐름']] },
     ]],
     ['시즌', [
-      { ic: 'calendar', t: '일정', subs: [['schedule', '일정·결과'], ['schedule/calendar', '달력'], ['schedule/league', '리그 경기']], also: ['game', 'live'] },
+      { ic: 'calendar', t: '일정', subs: [['schedule', '일정·결과'], ['schedule/calendar', '달력'], ['schedule/league', '리그 경기']], also: ['game', 'live', 'match'] },
       { ic: 'trophy', t: '리그', subs: [['standings', '순위'], ['standings/cup', 'NBA컵'], ['standings/playoffs', '플레이오프'], ['awards', '수상 경쟁'], ['stats', '통계'], ['league', '구단']], also: ['expansion'] },
     ]],
     ['선수 이동', [
@@ -84,7 +84,8 @@
     const G = App.G, t = G.teams[G.userTid], h = App._head || {}, path = App.path();
     const at = locate(path), r = L.rec(G, G.userTid);
     App.clubColors(t);
-    const mini = App.sideMini();
+    const mini = App.sideMini(), app = document.getElementById('app');
+    app.classList.toggle('full', !!h.full); app.classList.toggle('inlive', !!h.live); // 경기 화면: 폰에서 아래 막대를 경기 단추로 바꾼다
     document.getElementById('side').innerHTML = `
       <a class="sclub" href="#/club" style="${App.tstyle(t)}" title="${esc(t.ko)}"><span class="tbadge" style="${App.tstyle(t)}">${esc(t.abbr)}</span><span class="meta"><b>${esc(t.ko)}</b><span>${r.w}승 ${r.l}패</span></span></a>
       <div class="navs">${MENU.map(([g, items]) => `<div class="grp"><span>${g}</span></div>` + items.map(it => `<a href="#/${it.subs[0][0]}" class="${at && at.it === it ? 'on' : ''}" ${at && at.it === it ? 'aria-current="page"' : ''} title="${it.t}">${I(it.ic)}<span class="tx">${it.t}</span>${it.badge ? badgeOf(it.badge) : ''}</a>`).join('')).join('')}</div>
@@ -98,11 +99,11 @@
     top.innerHTML = `
       <button class="menu-btn" data-act="menu" aria-label="메뉴">${I('menu')}</button>
       <div class="histbtns"><button class="hbtn" data-act="histBack" ${App.canBack() ? '' : 'disabled'} aria-label="뒤로" title="뒤로">${I('left')}</button><button class="hbtn fwd" data-act="histFwd" ${App.canFwd() ? '' : 'disabled'} aria-label="앞으로" title="앞으로">${I('right')}</button></div>
-      <div class="pgt">${h.badge || ''}<div class="pgx"><h1>${esc(title)}</h1><div class="pgs"><span class="hide-m">${h.sub !== undefined ? h.sub : esc(`${t.ko} · ${U.seasonLabel(G.season)}`)}</span><span class="show-m">${U.fmtDate(G.date).replace(/^\d+년 /, '')} · ${App.phaseTxt(G.phase)}</span></div></div></div>
+      <div class="pgt">${h.badge || ''}<div class="pgx"><h1>${h.short ? `<span class="hide-m">${esc(title)}</span><span class="show-m">${esc(h.short)}</span>` : esc(title)}</h1><div class="pgs"><span class="hide-m">${h.sub !== undefined ? h.sub : esc(`${t.ko} · ${U.seasonLabel(G.season)}`)}</span><span class="show-m">${U.fmtDate(G.date).replace(/^\d+년 /, '')} · ${App.phaseTxt(G.phase)}</span></div></div></div>
       <div class="qsearch">${I('search')}<input type="search" id="qs" placeholder="선수·팀 찾기  ( / )" autocomplete="off" data-input="qsearch" aria-label="선수·팀 찾기"><div class="qres" id="qres" hidden></div></div>
       <div class="topdate"><b>${U.fmtDate(G.date)}</b><span>${U.seasonLabel(G.season)} · ${App.phaseTxt(G.phase)}</span></div>
       <button class="iconbtn qbtn" data-act="qsToggle" aria-label="찾기">${I('search')}</button>
-      ${App.themeBtn()}${contHtml()}`;
+      ${App.themeBtn()}${h.live ? '' : contHtml()}`;
     // 하위 탭과 화면 단추
     const tabs = h.tabs || (at && at.it.subs.length > 1 ? at.it.subs : []);
     let cur = '';

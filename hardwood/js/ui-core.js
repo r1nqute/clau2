@@ -128,7 +128,7 @@
     if (G.phase === 'preseason') return '개막까지';
     if (G.phase === 'fa') return '다음 날';
     const ug = Season.userGameToday(G);
-    if (ug && stopForGame(G, Season.autoSet(G), 'next', ug)) return '경기 시작';
+    if (ug && stopForGame(G, Season.autoSet(G), 'next', ug)) return App.route.name === 'match' ? '생중계 시작' : '경기 시작';
     return '계속';
   };
 
@@ -335,7 +335,7 @@
   }
   App.startUserGame = ug => {
     const A = Season.autoSet(App.G);
-    if (A.gameMode === 'live') return App.acts.liveGame();
+    if (A.gameMode === 'live' || App.route.name === 'match') return App.acts.liveGame(); // 브리핑을 보고 있으면 바로 시작
     if (A.gameMode === 'quick') return App.acts.quickGame();
     return App.preMatch(ug);
   };

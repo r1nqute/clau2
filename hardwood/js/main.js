@@ -6,6 +6,7 @@
   const cont = App.cont;
   App.cont = (mode) => {
     if (App.live && !App.live.finished) { App.go('#/live'); return; }
+    if (App.live && App.route.name === 'live') return App.acts.liveDone();
     return cont(mode);
   };
   window.addEventListener('beforeunload', () => App.flushSave());

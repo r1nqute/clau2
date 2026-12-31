@@ -125,7 +125,7 @@
     return list.map((h, k) => {
       const e = h.e || h;
       const t = teams[h.def ? 1 - e.side : e.side];
-      return `<button class="hl-item" data-act="${act}" data-k="${k}"><span class="tchip" style="${App.tstyle(t)}">${esc(t.abbr)}</span><span class="small muted num">${e.q <= 4 ? e.q + 'Q' : 'OT'} ${Math.floor(e.clock / 60)}:${String(e.clock % 60).padStart(2, '0')}</span><span>${esc(h.cap)}</span><span class="small faint num">${e.score ? e.score.join('-') : ''}</span></button>`;
+      return `<button class="hl-item" data-act="${act}" data-k="${k}"><span class="tchip" style="${App.tstyle(t)}">${esc(t.abbr)}</span><span class="small muted num">${e.q <= 4 ? e.q + 'Q' : 'OT'} ${Math.floor(e.clock / 60)}:${String(e.clock % 60).padStart(2, '0')}</span><span>${esc(h.cap)}</span><span class="small faint num">${e.score ? `${e.score[1]}-${e.score[0]}` : ''}</span></button>`;
     }).join('');
   }
   App.hlList = hlList;
@@ -133,15 +133,16 @@
   async function replay(id, h, teams) {
     const e = h.e || h;
     const colors = vizColors(teams);
-    App.courtBanner(id, `▶ ${h.cap}`, colors[h.def ? 1 - e.side : e.side], 1600);
+    App.courtBanner(id, h.cap, colors[h.def ? 1 - e.side : e.side], 1600);
     if (e.x !== undefined && (e.t === 'shot' || e.t === undefined)) {
       const shooter = e.pid !== undefined ? [{ pid: e.pid, pos: 'PG', nm: nameOf(e.pid) }] : [];
       if (shooter.length) App.courtPlayers(id, shooter, [], colors[e.side], colors[1 - e.side]);
       await App.courtShoot(id, Object.assign({}, e, { made: e.made !== undefined ? !!e.made : true }), colors[e.side], 1100, false); // 다시 보기는 슛 차트에 또 찍지 않는다
     }
   }
-  A.liveHl = el => { const lv = App.live; const G = G_(); const list = HL.top(lv.hl || [], 12); const h = list[+el.dataset.k]; if (h) { App.pauseLive(); App.stopPlay(); App.liveUpdate(); replay('lv-viz', h, [G.teams[lv.g.h], G.teams[lv.g.a]]); } };
+  A.liveHl = el => { if (App.isPhone()) App.liveTab('court'); const lv = App.live; const G = G_(); const list = HL.top(lv.hl || [], 12); const h = list[+el.dataset.k]; if (h) { App.pauseLive(); App.stopPlay(); App.liveUpdate(); replay('lv-viz', h, [G.teams[lv.g.h], G.teams[lv.g.a]]); } };
   A.liveReel = async () => {
+    if (App.isPhone()) App.liveTab('court');
     const lv = App.live; const G = G_(); const list = HL.top(lv.hl || [], 8);
     App.pauseLive(); App.stopPlay(); App.liveUpdate();
     for (const h of list) { await replay('lv-viz', h, [G.teams[lv.g.h], G.teams[lv.g.a]]); await App.sleep(900); }
@@ -158,7 +159,7 @@
     if (!gm.shots) return '';
     const G = G_(); const teams = [G.teams[gm.h], G.teams[gm.a]];
     return `<div class="card" style="margin-top:12px"><h2>슛 차트 · 하이라이트 <span class="r"><select id="boxShotFilter" data-change="boxShotFilter" data-gid="${gm.gid}"><option value="all">두 팀</option><option value="0">${esc(teams[0].abbr)}</option><option value="1">${esc(teams[1].abbr)}</option></select></span></h2>
-      <div class="viz-grid">${App.courtHtml('box-viz')}<div><div class="row" style="margin-bottom:8px"><button class="btn sm pri" data-act="boxReel" data-gid="${gm.gid}">▶ 하이라이트 다시 보기</button><span class="small muted">${(c => `<span style="color:${c[0]}">●</span> ${esc(teams[0].abbr)} · <span style="color:${c[1]}">●</span> ${esc(teams[1].abbr)}`)(vizColors(teams))} · ● 성공 ✕ 실패</span></div><div class="hl-list">${hlList(gm.hl || [], teams, 'boxHl')}</div></div></div></div>`;
+      <div class="viz-grid">${App.courtHtml('box-viz')}<div><div class="row" style="margin-bottom:8px"><button class="btn sm pri" data-act="boxReel" data-gid="${gm.gid}">${HM.Icon('play', 'sm')}하이라이트 이어 보기</button><span class="small muted">${(c => `<span style="color:${c[0]}">●</span> ${esc(teams[0].abbr)} · <span style="color:${c[1]}">●</span> ${esc(teams[1].abbr)}`)(vizColors(teams))} · ● 성공 ✕ 실패</span></div><div class="hl-list">${hlList(gm.hl || [], teams, 'boxHl')}</div></div></div></div>`;
   };
   App.boxCourtAfter = gm => {
     if (!gm || !gm.shots || !document.getElementById('box-viz')) return;
