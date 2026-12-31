@@ -69,6 +69,7 @@
     let G;
     try { G = await St.loadBest(id, hint); }
     catch (e) { App.busy(false); App.toast('불러오기 실패: ' + e.message, 5000); return; }
+    G.saveId = id; // 불러온 자리에 이어서 저장한다
     App.G = G; App.ui = { sorts: {}, tabs: {} }; App.live = null;
     if (G._cloudOlder) { delete G._cloudOlder; App.toast('클라우드의 마지막 저장이 손상되어 바로 앞 저장을 불러왔습니다', 5000); }
     if (!St.slotOf(G.saveId)) {

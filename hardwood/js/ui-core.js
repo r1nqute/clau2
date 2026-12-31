@@ -80,10 +80,14 @@
       }
     }
     if (opt.limit) list = list.slice(0, opt.limit);
+    // 긴 표는 폰에서 60줄씩: 붙여 둔 칸이 수백 줄이면 휴대폰이 버벅인다
+    let rest = 0; if (opt.stick && App.phone()) { const n = 60 * (1 + (App._more[id] || 0)); if (list.length > n + 10) { rest = list.length - n; list = list.slice(0, n); } }
     const head = cols.map(c => `<th class="${c.cls || ''} ${st && st.k === c.k ? 'sorted' : ''}" ${c.nosort ? '' : `data-sort="${id}|${c.k}"`} title="${esc(c.title || '')}">${c.label}${st && st.k === c.k ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
     const body = list.map((r, i) => `<tr class="${opt.rowCls ? opt.rowCls(r, i) : ''}"${r.pid !== undefined && r.a ? ` data-pid="${r.pid}"` : ''}>${cols.map(c => `<td class="${c.cls || ''}">${c.f ? c.f(r, i) : esc(r[c.k] ?? '')}</td>`).join('')}</tr>`).join('');
-    return `<div class="tw${opt.stick ? ' stick' : ''}"><table class="t" id="tbl-${id}"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="empty">없음</td></tr>`}</tbody></table></div>`;
+    return `<div class="tw${opt.stick ? ' stick' : ''}"><table class="t" id="tbl-${id}"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="empty">없음</td></tr>`}</tbody></table></div>${rest ? `<div class="tmore"><button class="btn" data-act="tblMore" data-id="${id}">더 보기 <span class="muted">${rest}${list[0].pid !== undefined && list[0].a ? '명' : '개'} 남음</span></button></div>` : ''}`;
   };
+  App._more = {}; // 표마다 더 펼친 횟수(화면을 옮기면 처음으로)
+  App.acts.tblMore = el => { App._more[el.dataset.id] = (App._more[el.dataset.id] || 0) + 1; App.rerender(); };
 
   // ---------- 모달·알림·진행 ----------
   App.modal = (title, body, foot = '', opt = {}) => {
@@ -196,7 +200,7 @@
   App.acts.histBack = () => { if (!App.canBack()) return; H.pos--; H.nav = true; App.go(H.stack[H.pos]); };
   App.acts.histFwd = () => { if (!App.canFwd()) return; H.pos++; H.nav = true; App.go(H.stack[H.pos]); };
   function routeTo(h) {
-    App.route = parseHash(h);
+    App.route = parseHash(h); App._more = {};
     if (App.route.name !== 'title') record(App.route);
     const side = document.getElementById('side'); if (side) side.classList.remove('open');
     if (App.live && App.route.name !== 'live' && App.live.timer) App.pauseLive && App.pauseLive();

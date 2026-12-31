@@ -1211,8 +1211,20 @@
       '왼쪽 메뉴에서 선수단·전술·일정을 확인하고, 위의 <b>계속</b> 단추로 시간을 진행하세요. 경기 날에는 생중계로 지휘하거나 결과만 볼 수 있습니다.', { type: 'board' });
   }
 
+  // 옛 버전에서 만든 저장에 없는 값을 채운다(불러올 때마다 부르고, 이미 있으면 그대로 둔다)
+  function upgrade(G) {
+    const c = G && G.cal;
+    if (c && c.asb && !c.asg) { // 올스타전은 휴식기의 일요일, 명단은 20일 전(지났으면 다음 날)
+      let d = c.asb[0]; for (let i = 0; i < 7; i++) { const x = U.addDays(c.asb[0], i); if (x > c.asb[1]) break; if (new Date(x + 'T12:00:00Z').getUTCDay() === 0) { d = x; break; } }
+      c.asg = d; c.asSel = U.addDays(d, -20);
+      if (G.phase === 'regular' && c.asSel <= G.date && G.date < U.addDays(d, -2)) c.asSel = U.addDays(G.date, 1);
+    }
+    for (const h of Object.values((G && G.history) || {})) if (h && h.awards && !h.awards.allDef) h.awards.allDef = [];
+    return G;
+  }
+
   HM.Season = {
-    goalFor, coachName, nextUserGame, postDue, seriesHome, coachOfYear, coachRace, awardRace, allNbaTeams, doLottery, lotteryOdds, lastTops, ensurePlayable, dailyUpdates, startPostseason, startPlayoffs, endSeason,
+    upgrade, goalFor, coachName, nextUserGame, postDue, seriesHome, coachOfYear, coachRace, awardRace, allNbaTeams, doLottery, lotteryOdds, lastTops, ensurePlayable, dailyUpdates, startPostseason, startPlayoffs, endSeason,
     calendar, genSchedule, setupSeason, standings, gamesBehind, userGameToday, day, makeGame, record, playGameQuick, afterPostseasonGame,
     startDraft, draftPlayer, draftUntilUser, finishDraft, endResign, newSeason, autoSet, autoDraftAll, autoResignUser,
     watchList, shortlist, matchWatch, watchHits, watchSummary, scanFA, mgrSet, injure, injRisk, seasonLine, msg, news, welcome, roundName, tradeText, bestOf, KEYS, playoffTeams,

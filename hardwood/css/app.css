@@ -998,6 +998,7 @@ ul.plain.small { line-height: 1.55; }
 a, button, input, select, label, summary, tr[data-pid] { touch-action: manipulation; }
 .nav a, .stabs a, .btn, .seg button, .seg a, .iconbtn, #bottombar, .cont button { -webkit-user-select: none; user-select: none; }
 .tw.mr { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), rgba(0,0,0,.18)); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), rgba(0,0,0,.18)); }
+.tmore { padding: 10px; border-top: 1px solid var(--line); } .tmore .btn { width: 100%; justify-content: center; }
 /* 폰에서 단추 칸을 오른쪽 끝에 붙인 표 */
 .tw.stickr { -webkit-mask-image: none; mask-image: none; }
 .tw.stickr table.t th:last-child, .tw.stickr table.t td:last-child { position: sticky; right: 0; z-index: 2; padding-left: 8px; padding-right: 8px; box-shadow: inset 1px 0 0 var(--line2); }
@@ -1040,6 +1041,7 @@ a, button, input, select, label, summary, tr[data-pid] { touch-action: manipulat
   .btn { min-height: 40px; font-size: 13px; }
   .btn.sm { min-height: 34px; padding: 4px 11px; font-size: 12.5px; }
   .seg button, .seg a { min-height: 36px; padding: 6px 13px; font-size: 12.5px; }
+  #modal .seg button { padding: 6px 9px; font-size: 12px; }
   .seg.ord button { min-height: 34px; padding: 4px 11px; font-size: 12.5px; }
   .mcol .seg button { min-height: 36px; padding: 6px 11px; }
   .iconbtn.sm { width: 34px; height: 34px; } .iconbtn.star { width: 34px; height: 34px; } .iconbtn.star .ico { width: 18px; height: 18px; }

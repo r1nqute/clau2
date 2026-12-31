@@ -15,6 +15,8 @@ const scripts = [...src.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => 
 const js = scripts.map(f => `// ---- ${f}\n` + readFileSync(resolve(root, f), 'utf8')).join('\n').replace(/<\/script/gi, '<\\/script');
 const page = [
   title,
+  // 아티팩트 찾기에 쓰이는 소개
+  '<meta name="claude:search" content="하드우드 매니저는 실제 NBA 선수와 기록으로 만든 농구 감독 시뮬레이션 게임이다. 1977-78부터 2026-27까지 시작 시즌과 구단을 골라 전술, 로테이션, 트레이드, 자유계약, 드래프트, 구단 재정을 맡고 경기를 생중계로 지휘한다. 저장 슬롯 10개와 클라우드 저장, 다크 모드, 휴대폰 화면을 지원한다.">',
   '<meta name="claude:viewport-fit-sides" content="cover">',
   `<style>\n${css}\n</style>`,
   themeScript,

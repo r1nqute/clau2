@@ -52,6 +52,7 @@
     return { id: G.saveId, rec: r && r.w + r.l ? `${r.w}승 ${r.l}패` : '', slot: slotOf(G.saveId), name: `${t.ko} · ${G.manager.name}`, team: t.abbr, colors: t.colors, season: G.season, date: G.date, phase: G.phase, updated: Date.now(), start: G.startYear };
   }
 
+  const fresh = G => HM.Season && HM.Season.upgrade ? HM.Season.upgrade(G) : G; // 옛 저장에 없는 값 채우기
   const S = {
     SLOTS, slotId, slotOf,
     async list() {
@@ -87,7 +88,7 @@
         } catch (e) { useLS = true; data = LS.get(id); }
       }
       if (!data) throw new Error('이 기기에 저장이 없습니다');
-      return JSON.parse(data);
+      return fresh(JSON.parse(data));
     },
     async del(id) {
       if (useLS) return LS.del(id);
@@ -121,7 +122,7 @@
       const G = JSON.parse(text);
       if (!G || !G.teams || !G.players || G.userTid === undefined) throw new Error('하드우드 매니저 저장 파일이 아닙니다');
       G.saveId = null;
-      return G;
+      return fresh(G);
     },
   };
 
@@ -272,7 +273,7 @@
             if (!d || d.v !== v0) throw new Error('클라우드 저장이 손상되었습니다');
             parts.push(d.d);
           }
-          const G = unpackG(JSON.parse(await gunzip(enc, parts.join(''))));
+          const G = fresh(unpackG(JSON.parse(await gunzip(enc, parts.join('')))));
           if (sl !== x.slot) G._cloudOlder = true;
           return G;
         } catch (e) { err = e; }

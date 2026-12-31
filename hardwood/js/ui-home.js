@@ -62,7 +62,7 @@
       [c.faEnd, '시장 마감과 새 시즌 준비', '계약과 능력치가 새 시즌으로 넘어갑니다', 'squad/growth', '성장'],
     ];
     const cur = rows.findIndex(r => r[5]);
-    return `<ol class="steps">${rows.map(([d, l, s, href, go], i) => { const n = U.dayDiff(G.date, d); return `<li class="${i < cur ? 'done' : i === cur ? 'now' : ''}"><i>${i < cur ? I('check', 'sm') : ''}</i><div><b>${l}</b>${s ? `<span class="small muted">${s}</span>` : ''}</div>${i === cur ? `<a class="btn sm pri" href="#/${href}">${go}</a>` : `<span class="small muted num">${U.fmtDateShort(d)}${n > 0 ? ` · ${n}일 뒤` : ''}</span>`}</li>`; }).join('')}</ol>`;
+    return `<ol class="steps">${rows.filter(r => r[0]).map(([d, l, s, href, go], i) => { const n = U.dayDiff(G.date, d); return `<li class="${i < cur ? 'done' : i === cur ? 'now' : ''}"><i>${i < cur ? I('check', 'sm') : ''}</i><div><b>${l}</b>${s ? `<span class="small muted">${s}</span>` : ''}</div>${i === cur ? `<a class="btn sm pri" href="#/${href}">${go}</a>` : `<span class="small muted num">${U.fmtDateShort(d)}${n > 0 ? ` · ${n}일 뒤` : ''}</span>`}</li>`; }).join('')}</ol>`;
   }
   // 이번 주: 이틀 전부터 여드레 뒤까지
   function weekStrip() {
