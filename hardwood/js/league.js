@@ -302,7 +302,7 @@
       if (next && next[0] <= Y + 2) {
         const team = byFr[(d.seasons[next[0]]?.teams.find(r => r[0] === next[1].split('/')[0]) || [])[2]];
         const p = makeReal(G, rid, prev, team ? team.tid : -1);
-        if (team) p.injury = { type: '시즌 결장(장기 부상·개인 사정)', days: 230, out: true };
+        if (team) p.injury = { type: '시즌 결장(장기 부상·개인 사정)', days: U.dayDiff(G.date, `${Y}-06-25`), out: true };
         minutesIn[p.pid] = keep(p, list, null, 300);
       }
     }

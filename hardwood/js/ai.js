@@ -29,8 +29,20 @@
       for (let i = 0; i < yrs; i++) surplus += mv - (F.salAt(p.contract, cy + i) || p.contract.amt) / F.cap(cy + i);
       base += surplus * (strat === 'rebuild' ? 5.6 : 3.6);
     }
-    if (p.injury && p.injury.days > 60) base *= base > 0 ? 0.6 : 1.2;
+    const cut = p.injury ? hurtCut(G, p, strat) : 0;
+    if (cut) base *= base > 0 ? 1 - cut : 1 + cut * 0.4;
     return Math.max(opt.raw ? -3 : 0.03, base);
+  }
+  // 부상으로 못 뛰는 몫: 이번(여름이면 다음) 시즌에서 빠지는 비율만큼 깎는다. 우승을 노리는 팀과 계약이 끝나 가는 선수일수록 크다
+  let hurtMemo = {};
+  function hurtCut(G, p, strat) {
+    const d = p.injury.days; if (!(d > 20)) return 0;
+    if (hurtMemo.at !== G.date + G.phase) {
+      const y = OFF.includes(G.phase) ? G.season + 1 : G.season, open = `${y - 1}-10-21`, from = G.date > open ? G.date : open;
+      hurtMemo = { at: G.date + G.phase, wait: U.dayDiff(G.date, from), left: Math.max(30, U.dayDiff(from, `${y}-05-31`)) };
+    }
+    const miss = U.clamp((d - hurtMemo.wait) / hurtMemo.left, 0, 1), last = !p.contract || p.contract.exp <= capYear(G);
+    return U.clamp(miss * (last ? 0.75 : strat === 'contend' ? 0.6 : strat === 'rebuild' ? 0.2 : 0.4) + (d > 200 ? 0.08 : 0), 0, 0.85);
   }
 
   // 지금 구단에서 연달아 뛴 시즌 수(게임 기록 + 게임 시작 전 실제 기록)
@@ -54,14 +66,23 @@
     tenMemo.at[p.pid] = [p.tid, n];
     return n;
   }
+  // 최근 세 시즌 안에 MVP나 파이널 MVP를 받은 선수(게임 시작 전은 실제 수상, 그 뒤는 게임 안의 수상)
+  function honored(G, p) {
+    const big = k => k === 'MVP' || k === 'FMVP';
+    if ((p.awards || []).some(a => big(a.k) && a.s >= G.season - 3)) return true;
+    const real = p.rid && globalThis.HM_DATA.awards[p.rid];
+    return !!real && real.split(',').some(x => big(x.slice(5)) && +x.slice(0, 4) < G.startYear && +x.slice(0, 4) >= G.season - 3);
+  }
   // 프랜차이즈 스타: 오래 뛴 간판 선수는 능력값 이상으로 아낀다
   function icon(G, p) {
     if (p.tid < 0 || p.ovr < 78) return 1;
-    const n = tenure(G, p);
-    if (n < 4) return 1;
+    const n = tenure(G, p), star = n >= 2 && honored(G, p);
+    if (n < 4 && !star) return 1;
     let up = 0; for (const id in G.players) { const q = G.players[id]; if (q.tid === p.tid && q.ovr > p.ovr) up++; }
     if (n >= 8 && (p.ovr >= 82 || up <= 1)) return 1.55;
+    if (star && up <= 1) return 1.45;
     if (up === 0 && (n >= 5 && p.ovr >= 84 || p.ovr >= 90)) return 1.28;
+    if (up === 0) return 1.18;
     return n >= 6 && up <= 1 ? 1.12 : 1;
   }
   // 내줄 때의 값: 우리에게 쓸모가 적어도 시장에서(우승을 노리는 팀에서도) 받을 수 있는 값보다 헐값에 내주지는 않는다
@@ -376,6 +397,26 @@
     faTick(G);
     return signed;
   }
+  // 시즌 중 벤치 끝자리 교체: 시장에 남은 더 나은 선수를 최저 연봉으로 데려오고, 만료를 앞둔 맨 끝 선수를 내보낸다
+  function churn(G) {
+    const cy = capYear(G), min = p => F.minSal(cy, p.yearsPro);
+    const pool = L.fas(G).filter(p => !reserved(G, p) && !(p.injury && p.injury.days > 7) && asking(G, p).amt <= min(p) * 1.05).sort((a, b) => b.ovr - a.ovr).slice(0, 14);
+    if (!pool.length) return null;
+    const recent = p => p.signedDate && U.dayDiff(p.signedDate, G.date) < 30;
+    for (const t of U.shuffle(G.teams.filter(x => x.tid !== G.userTid)).slice(0, 8)) {
+      const ps = L.roster(G, t.tid).sort((a, b) => a.ovr - b.ovr), full = ps.length >= 15;
+      const out = ps.slice(0, 3).find(p => P.age(p, G.season) >= 23 && p.pa - p.ovr < 8 && p.contract && p.contract.exp <= cy && F.salAt(p.contract, cy) <= min(p) * 2.5 && !recent(p));
+      if (full && !out) continue;
+      const floor = full ? out.ovr + 3 : (ps[2] || ps[0]).ovr, at = pos => ps.filter(x => x.pos === pos).length;
+      const p = pool.filter(x => x.ovr >= floor && x.lastTid !== t.tid).sort((a, b) => (b.ovr - at(b.pos) * 1.2) - (a.ovr - at(a.pos) * 1.2))[0];
+      if (!p) continue;
+      const how = canSign(G, t.tid, min(p), false, { yp: p.yearsPro, yrs: 1, pid: p.pid }); if (!how) continue;
+      if (full) release(G, out, 'waive');
+      sign(G, p, t.tid, min(p), 1, { tool: how });
+      return { p, t, amt: p.contract.amt, out: full ? out : null };
+    }
+    return null;
+  }
   const faTick = G => { for (const p of L.fas(G)) p.faDays = (p.faDays || 0) + 1; };
 
   // 재계약: 한 팀의 만료 선수를 정한다. 반환: { kept, left }
@@ -518,7 +559,7 @@
 
   HM.AI = {
     value, tenure, icon, pickValue, projectedPick, tradeCheck, tradeIssues, tradeDelta, taxCost, money, aiAccepts, execTrade, balance, giveValue,
-    livePicks, reserved, releaseOptions, asking, offerScore, teamAppeal, signCheck, canSign, sign, stdRaise, faDay, faTick, aiResign, resignTeam, capRoom, capYear, payroll,
+    livePicks, reserved, releaseOptions, asking, offerScore, teamAppeal, signCheck, canSign, sign, stdRaise, faDay, faTick, churn, aiResign, resignTeam, capRoom, capYear, payroll,
     decideOptions, optionWorth, takeOption, dropOption, draftScore, aiDraftPick, aiTactics, setStrategies, fillRoster, trimRoster, release,
   };
 })();

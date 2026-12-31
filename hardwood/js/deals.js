@@ -159,6 +159,7 @@
       mean = left <= 1 ? 7 : left <= 4 ? 3 : left <= 14 ? 0.75 : left <= 60 ? 0.14 : 0.03;
     } else if (G.phase === 'fa') mean = U.dayDiff(G.cal.fa, G.date) <= 14 ? 0.55 : 0.12;
     else if (G.phase === 'draft') mean = 6;
+    mean *= G.season >= 2015 ? 1.8 : 1.5; // 요즘은 한 해에 마흔 건 안팎, 예전에는 서른 건 안팎이 성사됐다
     // 연봉을 덜어 내는 거래는 시장이 열린 동안 꾸준히 나온다
     if (Math.random() < (G.phase === 'fa' ? 0.4 : 0.05)) { const o = dump(G, p => within(p.signedDate, G.date, 60)); if (o) return [o]; }
     let n = Math.floor(mean) + (Math.random() < mean % 1 ? 1 : 0);

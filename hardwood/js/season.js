@@ -909,7 +909,7 @@
     for (const p of Object.values(G.players)) if (p.draft && p.draft.year === y) delete p.prospect;
     G.picks = G.picks.filter(k => k.season > y);
     for (const t of G.teams) L.addPicks(G, t, y + 4);
-    G.phase = 'resign'; G.date = G.date < G.cal.resign ? G.cal.resign : U.addDays(G.date, 1);
+    G.phase = 'resign'; G.date = G.date < G.cal.resign ? G.cal.resign : U.addDays(G.date, 1); heal(G);
     optionNews(G, AI.decideOptions(G));
     scanFA(G);
     const exp = L.roster(G, G.userTid).filter(p => p.contract && p.contract.exp <= y);
@@ -1000,7 +1000,7 @@
     for (const t of G.teams) if (t.tid !== G.userTid) AI.trimRoster(G, t.tid, 15);
     const big = left.filter(p => p.ovr >= 82).slice(0, 8);
     if (big.length) news(G, `FA 시장 주요 선수: ${big.map(p => p.name).join(', ')}`, { type: 'fa' });
-    G.phase = 'fa'; G.date = G.date < G.cal.fa ? G.cal.fa : U.addDays(G.date, 1);
+    G.phase = 'fa'; G.date = G.date < G.cal.fa ? G.cal.fa : U.addDays(G.date, 1); heal(G);
     const added = Prog.injectEntrants(G, y + 1);
     for (const p of added) if (p.tid >= 0) news(G, `${p.name}, ${nm(G, p.tid)} 합류`, { type: 'fa' });
     scanFA(G);
@@ -1017,8 +1017,6 @@
     for (const p of Object.values(G.players)) {
       if (p.tid >= -1) { p.morale = U.clamp((p.morale ?? 60) * 0.5 + 32, 20, 90); }
       delete p.ld;
-      if (p.injury && p.injury.days > 0) p.injury.days = Math.max(0, p.injury.days - 90);
-      if (p.injury && p.injury.days <= 0) p.injury = null;
     }
     setupSeason(G, false);
     const u = L.roster(G, G.userTid);
@@ -1034,7 +1032,9 @@
 
   // 오늘 경기를 모두 치르고 하루를 넘긴다. userResult: 사용자가 생중계로 치른 결과
   function day(G, userResult, opts = {}) {
+    if (!G.healAt) G.healAt = G.phase === 'fa' ? G.cal.fa : G.date;
     const r = dayInner(G, userResult, opts);
+    heal(G);
     if (r !== 'wait' && r !== 'roster') scanFA(G);
     return r;
   }
@@ -1097,17 +1097,25 @@
     return 'wait';
   }
 
+  // 부상 회복: 달력이 넘어간 날수만큼 줄인다(경기가 없는 날, 프리시즌, 여름에도)
+  function heal(G) {
+    const n = G.healAt ? U.dayDiff(G.healAt, G.date) : 0;
+    G.healAt = G.date;
+    if (n <= 0) return;
+    const off = ['draft', 'resign', 'fa', 'preseason'].includes(G.phase);
+    for (const p of Object.values(G.players)) {
+      if (!p.injury || !(p.injury.days > 0)) continue;
+      p.injury.days -= n;
+      if (p.injury.days > 0) continue;
+      if (p.tid === G.userTid) msg(G, `복귀: ${p.name}`, `${p.name} 선수가 ${p.injury.type}에서 회복해 ${off ? '정상 훈련을 시작했습니다' : '출전할 수 있습니다'}.`, { type: 'injury', pid: p.pid });
+      p.injury = null;
+    }
+  }
+
   function dailyUpdates(G) {
     const monday = new Date(G.date + 'T12:00:00Z').getUTCDay() === 1;
     for (const p of Object.values(G.players)) {
       if (p.ld) { p.ld = Math.round(p.ld * LOAD_KEEP * 10) / 10; if (p.ld < 1) delete p.ld; }
-      if (p.injury && p.injury.days > 0) {
-        p.injury.days--;
-        if (p.injury.days <= 0) {
-          if (p.tid === G.userTid) msg(G, `복귀: ${p.name}`, `${p.name} 선수가 ${p.injury.type}에서 회복해 출전할 수 있습니다.`, { type: 'injury', pid: p.pid });
-          p.injury = null;
-        }
-      }
     }
     if (HM.Dyn && G.date.endsWith('-01')) HM.Dyn.monthly(G);
     if (monday) { // 자연 성장·포지션 변경 제안은 매주 월요일
@@ -1136,7 +1144,9 @@
         if (o) msg(G, `트레이드 제안: ${nm(G, o.a)}`, tradeText(G, o, true), { type: 'offer', offer: o });
       }
       if (G.date === G.cal.deadline) msg(G, '트레이드 마감', '오늘로 트레이드 마감입니다. 플레이오프가 끝날 때까지 트레이드를 할 수 없습니다.', { type: 'info' });
-      if (Math.random() < 0.2) AI.faDay(G, 0.3); else AI.faTick(G);
+      const inn = Math.random() < 0.2 ? AI.faDay(G, 0.3) : (AI.faTick(G), []);
+      if (Math.random() < 0.32 && G.date < U.addDays(G.cal.end, -5)) { const c = AI.churn(G); if (c) inn.push(c); }
+      for (const s of inn) if (s.p.ovr >= 71.5) news(G, `계약: ${s.p.name} → ${s.t.ko} (${s.amt <= F.minSal(G.season, s.p.yearsPro) * 1.05 ? '최저 연봉' : U.money(s.amt)})${s.out ? `, ${s.out.name} 방출` : ''}`, { type: 'fa' });
       // 주간: 사기
       if (monday) weeklyMorale(G);
       if (HM.Events) {
