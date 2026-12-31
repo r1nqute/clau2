@@ -171,7 +171,7 @@
         { k: 'ask', label: '요구(첫해)', cls: 'r', v: p => AI.asking(G, p).amt, f: p => { const a = AI.asking(G, p); return `${U.money(a.amt)} × ${a.yrs}년`; } },
         { k: 'via', label: '계약 방법', cls: 'c', title: '요구액을 그대로 줄 때 쓰는 방법', v: p => can(p).ok ? 1 : 0, f: via },
         { k: 'int', label: '우리 팀 관심', cls: 'c', v: p => AI.teamAppeal(G, me.tid, p), f: app },
-        { k: 'act', label: '', nosort: true, f: p => `<span class="acts"><button class="btn sm pri" data-act="negotiate" data-pid="${p.pid}">협상</button>${App.starBtn(p)}</span>` }]), list, { sort: { k: 'ovr', dir: -1 }, stick: true, rowCls: p => App.isShort(p.pid) ? 'short' : '' })}</section>`;
+        { k: 'act', label: '', nosort: true, f: p => `<span class="acts"><button class="btn sm pri" data-act="negotiate" data-pid="${p.pid}">협상</button><span class="hide-m">${App.starBtn(p)}</span></span>` }]), list, { sort: { k: 'ovr', dir: -1 }, stick: true, phone: ['ovr', 'ask', 'via'], rowCls: p => App.isShort(p.pid) ? 'short' : '' })}</section>`;
     } else {
       body = `<section class="card tight">${App.table('soon', base.concat(attr, stat, [
         { k: 'team', label: '소속', f: p => App.tchip(G.teams[p.tid]), v: p => G.teams[p.tid].abbr }, { k: 'amt', label: '지금 연봉', cls: 'r', v: p => App.salOf(p), f: p => App.salTxt(p) }, { k: 'mv', label: '예상 몸값', cls: 'r', title: '능력과 나이로 본 다음 계약의 첫해 연봉', v: p => F.marketValue(p, G.season + 1, P.age(p, G.season + 1)), f: p => U.money(F.marketValue(p, G.season + 1, P.age(p, G.season + 1))) },

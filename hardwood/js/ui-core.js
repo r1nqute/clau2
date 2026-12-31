@@ -17,10 +17,13 @@
   App.tstyle = t => `--c1:${t.colors[0]};--c2:${t.colors[1]};--ct:${App.textOn(t.colors[0])}`;
   App.tchip = (t, txt) => t ? `<span class="tchip" style="${App.tstyle(t)}">${esc(txt || t.abbr)}</span>` : '';
   // 구단 이름: 폰에서는 연고지를 빼고 별칭만(셀틱스, 워리어스)
-  App.tko = t => { const i = t.ko.lastIndexOf(' '); return i > 0 ? `<span class="hide-m">${esc(t.ko.slice(0, i + 1))}</span>${esc(t.ko.slice(i + 1))}` : esc(t.ko); };
+  const NICK = { 트레일블레이저스: '블레이저스', 세븐티식서스: '식서스' };
+  App.tko = t => { const i = t.ko.lastIndexOf(' '), n = NICK[t.ko.slice(i + 1)]; return n ? `<span class="hide-m">${esc(t.ko)}</span><span class="show-m">${n}</span>` : i > 0 ? `<span class="hide-m">${esc(t.ko.slice(0, i + 1))}</span>${esc(t.ko.slice(i + 1))}` : esc(t.ko); };
   App.tlink = t => t ? `<a class="lnk" href="#/team/${t.tid}">${App.tko(t)}</a>` : '-';
   App.tname = tid => tid >= 0 ? App.G.teams[tid].ko : tid === -1 ? '자유계약' : tid === -2 ? '드래프트 후보' : '은퇴';
   App.plink = (p, txt) => p ? `<a class="lnk nm" data-pid="${p.pid}" href="#/player/${p.pid}">${esc(txt || p.name)}</a>` : '-';
+  // 좁은 칸: 폰에서 긴 이름은 앞을 줄인다(S. Mamukelashvili)
+  App.plinkS = (p, max = 14) => App.plink(p, p && App.phone() && p.name.length > max ? HM.Sim.shortName(p.name) : undefined);
   App.ovrCls = v => v >= 90 ? 'o5' : v >= 82 ? 'o4' : v >= 75 ? 'o3' : v >= 68 ? 'o2' : 'o1';
   App.ovr = v => `<span class="ovr ${App.ovrCls(v)}">${Math.round(v)}</span>`;
   // 별점: 별 다섯 개를 두 색으로 나눠 칠한다(반 별 글자가 없는 기기에서도 보이게)
@@ -60,8 +63,8 @@
   // cols: [{k, label, cls, f(row)->html, v(row)->정렬값, title}]
   App.table = (id, cols, rows, opt = {}) => {
     const st = App.ui.sorts[id] || opt.sort || null;
-    // 휴대폰에서는 정렬한 칸을 이름 바로 옆으로 옮겨 밀지 않고도 보이게 한다
-    if (st && opt.stick && App.phone()) { const i = cols.findIndex(c => c.k === st.k), at = opt.lead || 1; if (i > at) cols = [...cols.slice(0, at), cols[i], ...cols.slice(at, i), ...cols.slice(i + 1)]; }
+    // 휴대폰에서는 정렬한 칸과 꼭 봐야 할 칸(opt.phone)을 이름 바로 옆으로 옮겨 밀지 않고도 보이게 한다
+    if (opt.stick && App.phone()) { const at = opt.lead || 1, rest = cols.slice(at), pri = [...new Set([st && st.k, ...(opt.phone || [])])].map(k => rest.find(c => c.k === k)).filter(Boolean); cols = [...cols.slice(0, at), ...pri, ...rest.filter(c => !pri.includes(c))]; }
     let list = rows.slice();
     if (st) {
       const c = cols.find(x => x.k === st.k);
@@ -122,6 +125,7 @@
   // ---------- 틀 ---------- 메뉴·제목 막대·찾기·선수 카드는 ui-frame.js
   App.contLabel = () => {
     const G = App.G;
+    if (G.fired) return '새 구단 고르기';
     if (App.live && !App.live.finished) return '생중계로';
     if (G.phase === 'draft') return '드래프트 진행';
     if (G.phase === 'resign') return 'FA 시장 열기';
@@ -298,7 +302,7 @@
 
   // ---------- 계속 ----------
   App.acts.contMenu = () => {
-    const G = App.G;
+    const G = App.G; if (G.fired) return App.go('#/fired');
     const inSeason = ['regular', 'playin', 'playoffs'].includes(G.phase);
     const off = ['draft', 'resign', 'fa'].includes(G.phase);
     const opts = [];

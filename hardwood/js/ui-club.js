@@ -42,27 +42,50 @@
   }
 
   // ---------- 구단 역사 ----------
-  function clubHistory() {
-    const G = G_(), t = G.teams[G.userTid], d = D(), rows = App.teamHistRows(t);
+  // 구단 통산 기록: 실제 역사(게임 시작 전)와 게임 속 기록을 더한다. 여러 팀에서 뛴 시즌은 팀 수로 나눈다
+  const KA = [['pts', '득점', l => l.pts, 11], ['reb', '리바운드', l => l.orb + l.drb, 12], ['ast', '어시스트', l => l.ast, 13], ['gp', '경기', l => l.gp, -1]], realAll = {};
+  function allTime(t) {
+    const G = G_(), d = D(), key = `${t.fr}|${G.startYear}`;
+    if (!realAll[key]) {
+      const ab = {}, m = realAll[key] = {};
+      for (let y = d.first; y < G.startYear; y++) { const row = d.seasons[y] && d.seasons[y].teams.find(z => z[2] === t.fr); if (row) ab[y] = row[0]; }
+      for (const [rid, list] of Object.entries(d.snaps)) for (const s of list) {
+        if (!ab[s[0]]) continue; const tm = s[1].split('/'); if (!tm.includes(ab[s[0]])) continue;
+        const e = m[rid] || (m[rid] = { gp: 0, pts: 0, reb: 0, ast: 0 }), g = s[8] / tm.length; e.gp += g; for (const [k, , , i] of KA) if (i > 0) e[k] += g * s[i] / 10;
+      }
+    }
+    const m = {}; for (const [rid, e] of Object.entries(realAll[key])) m[rid] = { name: d.players[rid] ? d.players[rid][0] : rid, v: Object.assign({}, e) };
+    for (const p of Object.values(G.players)) {
+      const ls = p.stats.filter(l => l.tid === t.tid && !l.po), id = p.rid && m[p.rid] ? p.rid : p.rid || 'g' + p.pid; if (!ls.length && !m[id]) continue;
+      const e = m[id] || (m[id] = { name: p.name, v: { gp: 0, pts: 0, reb: 0, ast: 0 } }); e.p = p; for (const [k, , f] of KA) e.v[k] += U.sum(ls.map(f));
+    }
+    return Object.values(m);
+  }
+  const clubHistory = () => {
+    const G = G_(), t = G.teams[G.userTid], h = clubHist(t);
+    App.head({ sub: h.names.length > 1 ? `옛 이름: ${h.names.filter(x => x !== t.ko).map(esc).join(', ')}` : `${esc(t.name)}` });
+    return h.html;
+  };
+  App.clubHistHtml = t => clubHist(t).html;
+  function clubHist(t) {
+    const G = G_(), d = D(), rows = App.teamHistRows(t), mine = t.tid === G.userTid;
     // 실제 성적(게임 시작 전) + 게임 속 성적
     const pts = [];
     for (let y = d.first; y < G.startYear; y++) { const row = d.seasons[y] && d.seasons[y].teams.find(z => z[2] === t.fr); if (row && row[5] + row[6] > 0) pts.push({ y, wp: row[5] / (row[5] + row[6]), w: row[5], l: row[6], real: true, name: d.ko[row[1]] || row[1] }); }
     for (const [y, r] of Object.entries(t.seasons)) if (r.w + r.l >= 20 && (+y < G.season || !['preseason', 'regular'].includes(G.phase))) pts.push({ y: +y, wp: r.w / (r.w + r.l), w: r.w, l: r.l, real: false, name: t.ko, po: r.po });
     pts.sort((a, b) => a.y - b.y);
     const real = pts.filter(p => p.real), rt = realTitles(t, G.startYear), best = pts.slice().sort((a, b) => b.wp - a.wp)[0], worst = pts.slice().sort((a, b) => a.wp - b.wp)[0], names = [...new Set(real.map(p => p.name))];
-    App.head({ sub: names.length > 1 ? `옛 이름: ${names.filter(x => x !== t.ko).map(esc).join(', ')}` : `${esc(t.name)}` });
     const xs = pts.map(p => p.y), cut = real.length;
-    const chart = pts.length > 2 ? Ch.box('line', { x: xs.map(y => `${y}`), tx: pts.map(p => `${U.seasonLabel(p.y)} ${p.name} ${p.w}승 ${p.l}패`), series: [{ name: '실제 역사', cls: 'sg', values: pts.map(p => p.real ? Math.round(p.wp * 1000) / 10 : null) }, { name: '우리 게임', cls: 's1', values: pts.map((p, i) => !p.real || (i === cut - 1 && pts.length > cut) ? Math.round(p.wp * 1000) / 10 : null) }].filter(s => s.values.some(v => v !== null)), refs: [{ v: 50, label: '5할' }] }, { h: 230, xname: '시즌', yname: '승률(%)', label: '시즌별 승률' }) : App.empty('기록이 쌓이면 승률 그래프가 나옵니다');
-    // 게임 속 구단 통산 기록
-    const K = [['pts', '득점', l => l.pts], ['reb', '리바운드', l => l.orb + l.drb], ['ast', '어시스트', l => l.ast], ['gp', '경기', l => l.gp]];
-    const tot = Object.values(G.players).map(p => { const ls = p.stats.filter(l => l.tid === t.tid && !l.po); return ls.length ? { p, v: Object.fromEntries(K.map(([k, , f]) => [k, U.sum(ls.map(f))])) } : null; }).filter(Boolean);
-    const lead = K.map(([k, l]) => { const top = tot.slice().sort((a, b) => b.v[k] - a.v[k]).slice(0, 5).filter(x => x.v[k] > 0); return App.panel(`통산 ${l}`, top.length ? `<table class="t"><tbody>${top.map((x, i) => `<tr data-pid="${x.p.pid}"><td class="muted num">${i + 1}</td><td>${App.plink(x.p)}</td><td class="r num"><b>${Math.round(x.v[k]).toLocaleString()}</b></td></tr>`).join('')}</tbody></table>` : App.empty('기록 없음'), { cls: 'tight lead3' }); }).join('');
+    const chart = pts.length > 2 ? Ch.box('line', { x: xs.map(y => `${y}`), tx: pts.map(p => `${U.seasonLabel(p.y)} ${p.name} ${p.w}승 ${p.l}패`), series: [{ name: '실제 역사', cls: 'sg', values: pts.map(p => p.real ? Math.round(p.wp * 1000) / 10 : null) }, { name: '우리 게임', cls: mine ? 's1' : 's2', values: pts.map((p, i) => !p.real || (i === cut - 1 && pts.length > cut) ? Math.round(p.wp * 1000) / 10 : null) }].filter(s => s.values.some(v => v !== null)), refs: [{ v: 50, label: '5할' }] }, { h: 230, xname: '시즌', yname: '승률(%)', label: '시즌별 승률' }) : App.empty('기록이 쌓이면 승률 그래프가 나옵니다');
+    const tot = allTime(t);
+    const lead = KA.map(([k, l]) => { const top = tot.slice().sort((a, b) => b.v[k] - a.v[k]).slice(0, 8).filter(x => x.v[k] >= 1); return App.panel(`통산 ${l}`, top.length ? `<table class="t"><tbody>${top.map((x, i) => `<tr ${x.p ? `data-pid="${x.p.pid}"` : ''} class="${x.p && x.p.tid === t.tid ? 'me' : ''}"><td class="muted num">${i + 1}</td><td>${x.p ? App.plink(x.p) : `<span class="nw">${esc(x.name)}</span>`}</td><td class="r num"><b>${Math.round(x.v[k]).toLocaleString()}</b></td></tr>`).join('')}</tbody></table>` : App.empty('기록 없음'), { cls: 'tight lead3' }); }).join('');
     const w = U.sum(pts.map(p => p.w)), l = U.sum(pts.map(p => p.l));
-    return `${kpis([['1978년 이후 성적', `${w.toLocaleString()}-${l.toLocaleString()}`, w + l ? `승률 ${(w / (w + l) * 100).toFixed(1)}%` : ''], ['우승', `${rt.length + Object.keys(G.history).filter(y => G.history[y].champ === t.tid).length}회`, rt.length ? `실제 ${rt.length}회(1970년~)` : '실제 역사 없음'], ['최고 시즌', best ? `${best.w}-${best.l}` : '-', best ? U.seasonLabel(best.y) : ''], ['최악 시즌', worst ? `${worst.w}-${worst.l}` : '-', worst ? U.seasonLabel(worst.y) : '']])}
-      <div style="margin-top:10px">${App.panel('시즌별 승률', chart, { ic: 'chart', r: pts.length > cut ? '회색은 실제 역사, 파란 선은 우리 게임' : '게임 시작 전의 실제 성적' })}</div>
-      <div class="grid g4" style="margin-top:10px">${lead}</div>
+    const html = `${kpis([['1978년 이후 성적', `${w.toLocaleString()}-${l.toLocaleString()}`, w + l ? `승률 ${(w / (w + l) * 100).toFixed(1)}%` : ''], ['우승', `${rt.length + Object.keys(G.history).filter(y => G.history[y].champ === t.tid).length}회`, rt.length ? `실제 ${rt.length}회(1970년~)` : '실제 역사 없음'], ['최고 시즌', best ? `${best.w}-${best.l}` : '-', best ? U.seasonLabel(best.y) : ''], ['최악 시즌', worst ? `${worst.w}-${worst.l}` : '-', worst ? U.seasonLabel(worst.y) : '']])}
+      <div style="margin-top:10px">${App.panel('시즌별 승률', chart, { ic: 'chart', r: pts.length > cut ? '회색은 실제 역사, 색이 있는 선은 우리 게임' : '게임 시작 전의 실제 성적' })}</div>
+      <div class="grid g4" style="margin-top:10px">${lead}</div><p class="small muted" style="margin:6px 2px 0">통산 기록은 1977-78 시즌부터의 실제 기록(시즌 평균 × 경기 수)에 게임 속 기록을 더한 값이라 공식 기록과 조금 다를 수 있습니다. 지금 이 구단에 있는 선수는 색으로 표시합니다.</p>
       <div class="cols" style="margin-top:10px">${App.panel('게임 속 시즌', rows ? `<div class="tw"><table class="t"><thead><tr><th>시즌</th><th class="r">성적</th><th class="r">득실</th><th class="c">시드</th><th>플레이오프</th></tr></thead><tbody>${rows}</tbody></table></div>` : App.empty('아직 끝난 시즌이 없습니다'), { ic: 'calendar', cls: rows ? 'tight' : '' })}
       ${App.panel('실제 우승', rt.length ? `<div class="row">${rt.map(y => `<span class="pill">${U.seasonLabel(y)}</span>`).join('')}</div>` : App.empty('1970년 이후 우승이 없습니다'), { ic: 'trophy', r: '게임 시작 전까지' })}</div>`;
+    return { html, names };
   }
 
   // ---------- 재계약하지 않기 ---------- 재정 화면은 ui-money.js
@@ -83,7 +106,7 @@
     if (!ys.length) return `${App.panel('시즌별 기록', App.empty('아직 끝난 시즌이 없습니다', '파이널이 끝나면 우승팀과 수상자가 여기에 남습니다'), { ic: 'history' })}<p class="note" style="margin-top:10px">게임을 시작하기 전의 NBA는 <a class="lnk" href="#/history/real">실제 역사</a>에서 볼 수 있습니다.</p>`;
     const cnt = {}; for (const y of ys) { const c = G.history[y].champ; cnt[c] = (cnt[c] || 0) + 1; }
     const multi = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 6), max = multi[0][1];
-    return `<section class="card tight"><div class="tw stick"><table class="t"><thead><tr><th>시즌</th><th>우승</th><th>준우승</th><th>MVP</th><th>파이널 MVP</th><th>올해의 수비수</th><th>신인왕</th><th>NBA컵</th><th>우리 팀</th></tr></thead><tbody>${ys.map(y => { const h = G.history[y], a = h.awards || {}; return `<tr class="${h.champ === G.userTid ? 'me' : ''}"><td><a class="lnk" href="#/history/${y}"><b>${U.seasonLabel(y)}</b></a></td><td>${App.tchip(G.teams[h.champ])} <b>${esc(h.champName)}</b> <span class="faint small">${h.score}</span></td><td>${App.tchip(G.teams[h.runner])} ${esc(h.runnerName)}</td><td>${pn(a.mvp)}</td><td>${pn(h.fmvp)}</td><td>${pn(a.dpoy)}</td><td>${pn(a.roy)}</td><td>${h.cup && h.cup.champ !== undefined ? App.tchip(G.teams[h.cup.champ]) : '<span class="faint">-</span>'}</td><td>${h.user ? `${App.tchip(G.teams[h.user.tid])} ${h.user.w}-${h.user.l} ${poPill(h.user.po)}` : ''}</td></tr>`; }).join('')}</tbody></table></div></section>
+    return `<section class="card tight"><div class="tw stick"><table class="t"><thead><tr><th>시즌</th><th>우승</th><th>준우승</th><th>MVP</th><th>파이널 MVP</th><th>올해의 수비수</th><th>신인왕</th>${ys[0] >= 2024 ? '<th>NBA컵</th>' : ''}<th>우리 팀</th></tr></thead><tbody>${ys.map(y => { const h = G.history[y], a = h.awards || {}; return `<tr class="${h.champ === G.userTid ? 'me' : ''}"><td><a class="lnk" href="#/history/${y}"><b>${U.seasonLabel(y)}</b></a></td><td>${App.tchip(G.teams[h.champ])} <b>${esc(h.champName)}</b> <span class="faint small">${h.score}</span></td><td>${App.tchip(G.teams[h.runner])} ${esc(h.runnerName)}</td><td>${pn(a.mvp)}</td><td>${pn(h.fmvp)}</td><td>${pn(a.dpoy)}</td><td>${pn(a.roy)}</td>${ys[0] >= 2024 ? `<td>${h.cup && h.cup.champ !== undefined ? App.tchip(G.teams[h.cup.champ]) : '<span class="faint">-</span>'}</td>` : ''}<td>${h.user ? `${App.tchip(G.teams[h.user.tid])} ${h.user.w}-${h.user.l} ${poPill(h.user.po)}` : ''}</td></tr>`; }).join('')}</tbody></table></div></section>
       <div class="cols" style="margin-top:10px">${App.panel('가장 많이 우승한 팀', Ch.bars(multi.map(([t, n]) => ({ label: esc(G.teams[t].ko), v: n, txt: `${n}회`, cls: +t === G.userTid ? 's1' : 'sg' })), { max }), { ic: 'trophy' })}<div class="note">시즌을 누르면 모든 수상자와 최종 순위를 볼 수 있습니다. 게임을 시작하기 전의 기록은 <a class="lnk" href="#/history/real">실제 역사</a>에 있습니다.</div></div>`;
   }
   function seasonPage(y) {

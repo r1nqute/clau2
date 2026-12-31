@@ -33,6 +33,7 @@
     ]],
   ];
   const ITEMS = MENU.flatMap(g => g[1]);
+  const shown = s => s[0] !== 'standings/cup' || !App.G || App.G.season >= 2024; // NBA컵은 2023-24 시즌에 생겼다
   App.path = () => [App.route.name, ...App.route.params].join('/');
   // 지금 주소에 맞는 메뉴 항목과 하위 탭
   function locate(path) {
@@ -99,13 +100,13 @@
     top.innerHTML = `
       <button class="menu-btn" data-act="menu" aria-label="메뉴">${I('menu')}</button>
       <div class="histbtns"><button class="hbtn" data-act="histBack" ${App.canBack() ? '' : 'disabled'} aria-label="뒤로" title="뒤로">${I('left')}</button><button class="hbtn fwd" data-act="histFwd" ${App.canFwd() ? '' : 'disabled'} aria-label="앞으로" title="앞으로">${I('right')}</button></div>
-      <div class="pgt">${h.badge || ''}<div class="pgx"><h1>${h.short ? `<span class="hide-m">${esc(title)}</span><span class="show-m">${esc(h.short)}</span>` : esc(title)}</h1><div class="pgs"><span class="hide-m">${h.sub !== undefined ? h.sub : esc(`${t.ko} · ${U.seasonLabel(G.season)}`)}</span><span class="show-m">${U.fmtDate(G.date).replace(/^\d+년 /, '')} · ${App.phaseTxt(G.phase)}</span></div></div></div>
+      <div class="pgt">${h.badge || ''}<div class="pgx"><h1>${h.short ? `<span class="hide-m">${esc(title)}</span><span class="show-m">${esc(h.short)}</span>` : esc(title)}</h1><div class="pgs"><span class="hide-m">${h.sub !== undefined ? h.sub : esc(`${t.ko} · ${U.seasonLabel(G.season)}`)}</span><span class="show-m">${U.fmtDate(G.date).replace(/^\d+년 /, '').replace(/ (\(.\))$/, '<span class="hide-xs"> $1</span>')} · ${App.phaseTxt(G.phase)}</span></div></div></div>
       <div class="qsearch">${I('search')}<input type="search" id="qs" placeholder="선수·팀 찾기  ( / )" autocomplete="off" data-input="qsearch" aria-label="선수·팀 찾기"><div class="qres" id="qres" hidden></div></div>
       <div class="topdate"><b>${U.fmtDate(G.date)}</b><span>${U.seasonLabel(G.season)} · ${App.phaseTxt(G.phase)}</span></div>
       <button class="iconbtn qbtn" data-act="qsToggle" aria-label="찾기">${I('search')}</button>
       ${App.themeBtn()}${h.live ? '' : contHtml()}`;
     // 하위 탭과 화면 단추
-    const tabs = h.tabs || (at && at.it.subs.length > 1 ? at.it.subs : []);
+    const tabs = h.tabs || (at && at.it.subs.length > 1 ? at.it.subs.filter(shown) : []);
     let cur = '';
     for (const x of tabs) if ((path === x[0] || path.startsWith(x[0] + '/')) && x[0].length > cur.length) cur = x[0];
     const sb = document.getElementById('sub');
@@ -131,7 +132,7 @@
     const q = el.value.trim().toLowerCase();
     if (!q) { box.hidden = true; box.innerHTML = ''; return; }
     const G = App.G;
-    const pages = ITEMS.flatMap(it => it.subs.map(s => [it, s])).filter(([it, s]) => s[1].includes(q) || it.t.includes(q)).slice(0, 4);
+    const pages = ITEMS.flatMap(it => it.subs.filter(shown).map(s => [it, s])).filter(([it, s]) => s[1].includes(q) || it.t.includes(q)).slice(0, 4);
     const teams = G.teams.filter(t => t.ko.toLowerCase().includes(q) || t.name.toLowerCase().includes(q) || t.abbr.toLowerCase() === q).slice(0, 4);
     const players = Object.values(G.players).filter(p => p.name.toLowerCase().includes(q))
       .sort((a, b) => ((a.tid < 0) - (b.tid < 0)) || ((a.tid === -3) - (b.tid === -3)) || b.ovr - a.ovr).slice(0, 8);

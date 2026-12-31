@@ -60,7 +60,7 @@
   S.fired = () => {
     const G = G_(), open = G.teams.filter(t => t.tid !== G.fired.team && !(t.since > G.season)).map(t => ({ t, s: L.strength(G, t.tid), r: L.rec(G, t.tid) })).sort((a, b) => a.s - b.s).slice(0, 8), h = Object.keys(G.history).map(Number).filter(y => G.history[y].user), w = U.sum(h.map(y => G.history[y].user.w)), l = U.sum(h.map(y => G.history[y].user.l));
     App.head({ title: '해임되었습니다', sub: `${esc(G.teams[G.fired.team].ko)} 이사회가 동행을 끝냈습니다` });
-    return `<div class="cols"><section class="card"><h2>${I('pen')}감독을 찾는 구단</h2><p style="margin:0 0 10px">하지만 농구계는 넓습니다. 새 팀을 고르면 이사회 신뢰 50에서 다시 시작합니다.</p><div class="teams">${open.map(x => `<button class="tpick" data-act="newJob" data-tid="${x.t.tid}"><span class="tbadge" style="${App.tstyle(x.t)}">${esc(x.t.abbr)}</span><span class="info"><b>${esc(x.t.ko)}</b><span>전력 ${Math.round(x.s)} · ${x.r.w}승 ${x.r.l}패</span></span></button>`).join('')}</div></section>
+    return `<div class="cols"><section class="card"><h2>${I('pen')}감독을 찾는 구단</h2><p style="margin:0 0 10px">하지만 농구계는 넓습니다. 새 팀을 고르면 이사회 신뢰 50에서 다시 시작합니다.</p><div class="teams">${open.map(x => `<button class="tpick" data-act="newJob" data-tid="${x.t.tid}"><span class="tbadge" style="${App.tstyle(x.t)}">${esc(x.t.abbr)}</span><span class="info"><b>${App.tko(x.t)}</b><span>전력 ${Math.round(x.s)} · ${x.r.w}승 ${x.r.l}패</span></span></button>`).join('')}</div></section>
       <div class="stack">${App.panel('감독 경력', `<div class="kv small"><span>시즌</span><span>${h.length}</span><span>성적</span><span>${w}승 ${l}패</span><span>우승</span><span>${h.filter(y => G.history[y].user.po >= 4).length}회</span></div>`, { ic: 'person' })}<div class="row"><button class="btn" data-act="toTitle">타이틀로</button></div></div></div>`;
   };
   A.newJob = el => {

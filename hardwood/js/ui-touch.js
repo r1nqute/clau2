@@ -19,8 +19,13 @@
         const c = t.rows[0] && t.rows[0].cells[0];
         if (c && c.offsetWidth > 30 && c.offsetWidth < tw.clientWidth * 0.52) tw.classList.add('stick');
       }
+      // 단추가 있는 끝 칸은 오른쪽에 붙여 밀지 않아도 누를 수 있게 한다
+      const b = t.tBodies[0] && t.tBodies[0].rows[0], z = b && b.cells.length > 2 && b.cells[b.cells.length - 1];
+      tw.classList.toggle('stickr', !!(z && mq.matches && tw.scrollWidth > tw.clientWidth + 3 && z.querySelector('button.btn,a.btn') && z.offsetWidth + (tw.classList.contains('stick') ? b.cells[0].offsetWidth : 0) < tw.clientWidth * 0.82));
       edge(tw);
     }
+    // 옆으로 밀리는 단추 묶음은 고른 단추가 보이게 옮긴다
+    if (mq.matches) for (const s of root.querySelectorAll('.seg')) { const on = s.scrollWidth > s.clientWidth + 2 && s.querySelector('.on'); if (on) s.scrollLeft = Math.max(0, on.offsetLeft - s.offsetLeft - (s.clientWidth - on.offsetWidth) / 2); }
   };
   // 다시 그려도 옆으로 민 자리와 목록의 자리를 지킨다(정렬한 표는 처음으로)
   const KEEP = '.tw,.mlist,.pkr,.hl-list';

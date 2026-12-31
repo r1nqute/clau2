@@ -94,8 +94,8 @@
       { k: 'ovr', label: '능력', cls: 'c', v: p => p.ovr, f: p => App.ovr(p.ovr) }, { k: 'pot', label: '잠재력', cls: 'c', v: p => P.potShown(p, G), f: p => App.stars(P.potShown(p, G)) },
       { k: 'amt', label: `${U.seasonLabel(y)} 연봉`, cls: 'r', v: p => F.salAt(p.contract, y), f: p => `<b>${U.money(F.salAt(p.contract, y))}</b>` }, { k: 'mv', label: '시장 가치', cls: 'r', v: p => F.marketValue(p, y, P.age(p, y)), f: p => U.money(F.marketValue(p, y, P.age(p, y))) },
       { k: 'say', label: '코치 의견', cls: 'c', nosort: true, f: p => AI.optionWorth(G, p, y) ? '<span class="pill good">행사</span>' : '<span class="pill warn">포기</span>' },
-      { k: 'act', label: '', nosort: true, f: p => `<span class="acts"><button class="btn sm pri" data-act="optTake" data-pid="${p.pid}">행사</button><button class="btn sm" data-act="optDrop" data-pid="${p.pid}">포기</button></span>` },
-    ], list, { sort: { k: 'amt', dir: -1 }, stick: true })}</section>`;
+      { k: 'act', label: '', nosort: true, f: p => `<span class="acts col"><button class="btn sm pri" data-act="optTake" data-pid="${p.pid}">행사</button><button class="btn sm" data-act="optDrop" data-pid="${p.pid}">포기</button></span>` },
+    ], list, { sort: { k: 'amt', dir: -1 }, stick: true, phone: ['amt', 'ovr', 'say'] })}</section>`;
   }
   A.optTake = el => { const G = G_(), p = G.players[+el.dataset.pid]; if (!p) return; AI.takeOption(p, G.season + 1); App.toast(`${p.name}: 구단 옵션을 행사했습니다`); App.autosave(); App.rerender(); };
   A.optDrop = async el => {
@@ -110,8 +110,8 @@
       { k: 'name', label: '이름', f: p => App.plink(p), v: p => p.name }, { k: 'pos', label: '포지션', cls: 'c' }, { k: 'age', label: '나이', cls: 'r', v: p => P.age(p, cy), f: p => P.age(p, cy) },
       { k: 'st', label: '위상', cls: 'c', nosort: true, f: p => App.statusPill(p) }, { k: 'ovr', label: '능력', cls: 'c', v: p => p.ovr, f: p => App.ovr(p.ovr) }, { k: 'pot', label: '잠재력', cls: 'c', v: p => P.potShown(p, G), f: p => App.stars(P.potShown(p, G)) },
       { k: 'cur', label: '지난 연봉', cls: 'r', v: p => App.salOf(p), f: p => App.salTxt(p) }, { k: 'ask', label: '요구(첫해)', cls: 'r', v: p => AI.asking(G, p).amt, f: p => { const a = AI.asking(G, p); return `<b>${U.money(a.amt)}</b> × ${a.yrs}년`; } },
-      { k: 'mor', label: '사기', cls: 'c', v: p => p.morale ?? 60, f: p => App.moraleIcon(p) }, { k: 'act', label: '', nosort: true, f: p => `<span class="acts"><button class="btn sm pri" data-act="negotiate" data-pid="${p.pid}">협상</button><button class="btn sm" data-act="letGo" data-pid="${p.pid}">보내기</button></span>` },
-    ], exp, { sort: { k: 'ovr', dir: -1 }, stick: true }) : App.empty('재계약을 기다리는 선수가 없습니다')}<div class="row" style="padding:9px 10px"><button class="btn pri" data-act="cont" data-mode="next">재계약 마치고 자유계약 시장 열기</button></div></section>`;
+      { k: 'mor', label: '사기', cls: 'c', v: p => p.morale ?? 60, f: p => App.moraleIcon(p) }, { k: 'act', label: '', nosort: true, f: p => `<span class="acts col"><button class="btn sm pri" data-act="negotiate" data-pid="${p.pid}">협상</button><button class="btn sm" data-act="letGo" data-pid="${p.pid}">보내기</button></span>` },
+    ], exp, { sort: { k: 'ovr', dir: -1 }, stick: true, phone: ['ovr', 'ask'] }) : App.empty('재계약을 기다리는 선수가 없습니다')}<div class="row" style="padding:9px 10px"><button class="btn pri" data-act="cont" data-mode="next">재계약 마치고 자유계약 시장 열기</button></div></section>`;
   }
 
   // ---------- 자금·예산 ----------

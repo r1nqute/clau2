@@ -27,7 +27,7 @@
   const perGame = p => { const s = App.line(p), v = s && s.gp ? [App.pg(s, 'pts'), ((s.orb + s.drb) / s.gp).toFixed(1), App.pg(s, 'ast')] : null; return v ? `<i class="hide-m">${v[0]}점 ${v[1]}리바 ${v[2]}어시</i><i class="show-m">${v.join(' · ')}</i>` : `${R.POS_KO[p.pos] || p.pos} · ${App.age(p)}세`; };
   function duel(me, op) {
     const a = five(me), b = five(op), pos = ['PG', 'SG', 'SF', 'PF', 'C'];
-    const cell = (p, r) => p ? `<div class="dp ${r ? 'r' : ''}"><b>${App.plink(p)}</b><span>${perGame(p)}</span></div>` : '<div class="dp faint">미정</div>';
+    const cell = (p, r) => p ? `<div class="dp ${r ? 'r' : ''}"><b>${App.plinkS(p)}</b><span>${perGame(p)}</span></div>` : '<div class="dp faint">미정</div>';
     return pos.map((ps, i) => {
       const x = a[i], y = b[i], d = x && y ? Math.round(x.ovr) - Math.round(y.ovr) : 0;
       return `<div class="duel">${cell(x)}${x ? App.ovr(x.ovr) : '<span></span>'}<div class="dm"><b>${ps}</b><span class="${d > 0 ? 'goodtx' : d < 0 ? 'badtx' : 'faint'}">${d > 0 ? '+' + d : d < 0 ? '−' + -d : '같음'}</span></div>${y ? App.ovr(y.ovr) : '<span></span>'}${cell(y, true)}</div>`;
