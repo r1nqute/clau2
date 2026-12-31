@@ -38,7 +38,7 @@
       const age = App.age(p);
       if (n('minAge') !== null && age < n('minAge')) return false;
       if (n('maxAge') !== null && age > n('maxAge')) return false;
-      const pay = p.contract ? p.contract.amt : AI.asking(G, p).amt;
+      const pay = p.contract ? App.salOf(p) : AI.asking(G, p).amt;
       if (n('maxAmt') !== null && pay > n('maxAmt') * 1000) return false;
       if (o.exp && !(p.contract && p.contract.exp <= G.season)) return false;
       if (o.cheap && !(p.contract && F.marketValue(p, cy, P.age(p, cy)) > p.contract.amt * 1.35 && p.ovr >= 73)) return false;
@@ -84,7 +84,7 @@
       { k: 'pos', label: '포지션', cls: 'c', v: p => R.POS.indexOf(p.pos), f: p => p.pos }, { k: 'age', label: '나이', cls: 'r', v: p => App.age(p), f: p => App.age(p) },
       { k: 'ovr', label: '능력', cls: 'c', v: p => p.ovr, f: p => App.ovr(p.ovr) + App.ovrDelta(p) }, { k: 'pot', label: '잠재력', cls: 'c', v: p => P.potShown(p, G), f: p => App.stars(P.potShown(p, G)) },
       { k: 'form', label: '최근 5경기 평점', v: p => Dyn.recentRat(G, p, 5), f: p => App.formChips(p) },
-      { k: 'amt', label: '연봉', cls: 'r', v: p => p.contract?.amt || 0, f: p => p.contract ? U.money(p.contract.amt) : '-' }, { k: 'exp', label: '계약 만료', cls: 'r', v: p => p.contract?.exp || 0, f: p => p.contract ? U.seasonLabel(p.contract.exp) : '-' },
+      { k: 'amt', label: '연봉', cls: 'r', v: p => App.salOf(p), f: p => App.salTxt(p) }, { k: 'exp', label: '계약 만료', cls: 'r', v: p => p.contract?.exp || 0, f: p => p.contract ? U.seasonLabel(p.contract.exp) : '-' },
       { k: 'val', label: '시장 가치', cls: 'r', v: p => F.marketValue(p, cy, P.age(p, cy)), f: p => U.money(F.marketValue(p, cy, P.age(p, cy))) },
       { k: 'how', label: '영입 방법', nosort: true, f: how }, { k: 'act', label: '', nosort: true, f: p => `<span class="acts">${act(p)}</span>` },
     ];

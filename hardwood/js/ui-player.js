@@ -52,7 +52,7 @@
       `<div class="ovrbig"><b>${Math.round(p.ovr)}</b><span>능력</span>${App.ovrDelta(p)}</div>`,
       p.tid !== -3 ? `<div class="ovrbig"><b>${pot}</b><span>잠재력</span><div>${App.stars(pot)}</div></div>` : '',
       p.tid !== -3 ? `<div><h3>플레이 유형</h3><b>${App.roleTxt(p)}</b><span class="small muted">${st ? `팀 안에서 ${st.ko}(${st.rank}번째)` : ''}</span></div>` : '',
-      p.contract ? `<div><h3>계약</h3><b>${U.money(p.contract.amt)}</b><span class="small muted">${U.seasonLabel(p.contract.exp)}까지${p.contract.exp <= G.season ? ' · <span class="warntx">올해 만료</span>' : ''}</span></div>` : '',
+      p.contract ? `<div><h3>계약</h3><b>${App.salTxt(p)}</b><span class="small muted">${p.contract.exp <= G.season ? `${U.seasonLabel(p.contract.exp)}까지 · <span class="warntx">올해 만료</span>` : p.contract.tw ? '' : `${App.dealTxt(p.contract, Math.max(cy, G.season))} 남음`}</span></div>` : '',
       p.tid !== -3 && p.tid !== -2 ? `<div><h3>시장 가치</h3><b>${U.money(F.marketValue(p, cy, P.age(p, cy)))}</b><span class="small muted">능력·나이로 추정</span></div>` : '',
       t ? `<div><h3>사기</h3><b>${App.moraleIcon(p)} ${App.moraleTxt(p.morale ?? 60)}</b><span class="small muted">${Dyn.personality(p).ko}</span></div>` : '',
       `<div><h3>상태</h3><b>${p.injury ? `<span class="badtx">${esc(p.injury.type)}</span>` : p.tid === -3 ? '은퇴' : '<span class="goodtx">출전 가능</span>'}</b><span class="small muted">${p.injury ? `약 ${p.injury.days}일` : l && l.gp ? `이번 시즌 ${l.gp}경기` : `NBA ${p.yearsPro || 0}년차`}</span></div>`,
@@ -69,7 +69,7 @@
   const lineHead = '<th class="r">경기</th><th class="r">분</th><th class="r">득점</th><th class="r">리바</th><th class="r">어시</th><th class="r">스틸</th><th class="r">블록</th><th class="r">FG%</th><th class="r">3P%</th><th class="r">FT%</th><th class="r">평점</th>';
 
   function overview(p) {
-    const G = G_(), role = p.tid !== -3 ? Dyn.role(G, p) : null, own = p.tid === G.userTid, base = '#/player/' + p.pid;
+    const G = G_(), cy = AI.capYear(G), role = p.tid !== -3 ? Dyn.role(G, p) : null, own = p.tid === G.userTid, base = '#/player/' + p.pid;
     const radar = Ch.box('radar', { axes: Dyn.AXES.map(x => x[1]), max: 20, series: [{ name: HM.Sim.shortName(p.name), cls: 's1', values: Dyn.axesOf(p).map(sc20) }, { name: '리그 로테이션 평균', cls: 'sg', values: Dyn.leagueAxes(G).map(sc20) }] }, { h: 264, label: `${p.name} 능력 분포` });
     const cur = [[0, '정규시즌'], [1, '플레이오프']].map(([po, n]) => { const l = App.line(p, po); return l && l.gp ? `<tr><td>${n}</td>${lineCells(l)}</tr>` : ''; }).join('');
     const lg = App.gameLog(p), aw = App.awardsOf(p);
@@ -89,6 +89,7 @@
         </div>
       </div><div class="stack">
         ${App.panel('능력 분포', radar)}
+        ${p.contract && !p.contract.tw && p.contract.exp >= cy ? App.panel('계약', `${App.contractYears(p)}<div class="kv small" style="margin-top:8px"><span>남은 총액</span><span><b>${U.money(F.totalOf(p.contract, cy))}</b></span>${App.contractKind(p) ? `<span>종류</span><span>${App.contractKind(p)}</span>` : ''}<span>시장 가치</span><span>${U.money(F.marketValue(p, cy, P.age(p, cy)))}</span></div>`, { ic: 'pen', r: p.tid >= 0 ? `<a class="lnk" href="#/${own ? 'finance' : `team/${p.tid}/finance`}">구단 재정 ›</a>` : '' }) : ''}
         ${p.tid !== -3 ? `<section class="card">${App.posFitHtml(p)}${own ? `<div class="row" style="justify-content:center;margin-top:8px">${App.lineupActs(p).join('')}</div>` : ''}</section>` : ''}
       </div></div>`;
   }
@@ -240,7 +241,7 @@
     const sect = t => `<tr class="sum"><td colspan="${ps.length + 1}">${t}</td></tr>`;
     const tbl = `<div class="tw stick"><table class="t cmpt"><thead><tr><th></th>${headRow}</tr></thead><tbody>
       ${sect('기본')}${row('소속', ps.map(p => p.tid), v => v >= 0 ? App.tchip(G.teams[v]) : App.tname(v), null)}${row('포지션', ps.map(p => p.pos), null, null)}${row('나이', ps.map(p => App.age(p)), v => v + '세', null)}${row('키', ps.map(p => p.hgt), v => v + 'cm', null)}${row('유형', ps.map(p => App.roleTxt(p)), null, null)}
-      ${row('능력', ps.map(p => Math.round(p.ovr)), v => App.ovr(v))}${row('잠재력', ps.map(p => P.potShown(p, G)), v => `${v} ${App.stars(v)}`)}${row('연봉', ps.map(p => p.contract ? p.contract.amt : null), v => U.money(v), true)}${row('계약 만료', ps.map(p => p.contract ? p.contract.exp : null), v => U.seasonLabel(v), null)}${row('시장 가치', ps.map(p => F.marketValue(p, cy, P.age(p, cy))), v => U.money(v))}
+      ${row('능력', ps.map(p => Math.round(p.ovr)), v => App.ovr(v))}${row('잠재력', ps.map(p => P.potShown(p, G)), v => `${v} ${App.stars(v)}`)}${row('연봉', ps.map(p => p.contract ? App.salOf(p) : null), v => v ? U.money(v) : '투웨이', true)}${row('계약 만료', ps.map(p => p.contract ? p.contract.exp : null), v => U.seasonLabel(v), null)}${row('시장 가치', ps.map(p => F.marketValue(p, cy, P.age(p, cy))), v => U.money(v))}
       ${sect(`${U.seasonLabel(G.season)} 경기당`)}${row('경기', ln.map(l => l ? l.gp : 0), null, null)}${row('출전 시간', pg('min'), v => v.toFixed(1), null)}${row('득점', pg('pts'), v => v.toFixed(1))}${row('리바운드', pg('reb'), v => v.toFixed(1))}${row('어시스트', pg('ast'), v => v.toFixed(1))}${row('스틸', pg('stl'), v => v.toFixed(1))}${row('블록', pg('blk'), v => v.toFixed(1))}${row('턴오버', pg('tov'), v => v.toFixed(1), true)}${row('야투율', pct('fgm', 'fga'), v => v.toFixed(1) + '%')}${row('3점 성공률', pct('tpm', 'tpa'), v => v.toFixed(1) + '%')}${row('평점', pg('rat'), v => App.ratTxt(v))}
       ${R.GROUPS.map(([g, gl]) => sect(gl) + R.ATTRS.filter(a => a[2] === g).map(([k, lab]) => row(lab, ps.map(p => R.disp(p.a[k])), v => `<span class="av ${R.attrClass(v)}">${v}</span>`)).join('')).join('')}
       </tbody></table></div>`;
@@ -250,8 +251,8 @@
 
   A.tradeWith = el => {
     const G = G_(), p = G.players[+el.dataset.pid];
-    if (p.tid === G.userTid) App.ui.trade = { partner: App.ui.trade?.partner ?? (G.userTid === 0 ? 1 : 0), mine: [p.pid], theirs: [], myPicks: [], theirPicks: [] };
-    else App.ui.trade = { partner: p.tid, mine: [], theirs: [p.pid], myPicks: [], theirPicks: [] };
-    App.go('#/trade');
+    if (p.tid === G.userTid) App.ui.trade = { partner: App.ui.trade?.partner ?? (G.userTid === 0 ? 1 : 0), mine: [p.pid] };
+    else App.ui.trade = { partner: p.tid, theirs: [p.pid] };
+    App.closeModal(); App.go('#/trade');
   };
 })();

@@ -26,6 +26,19 @@ function checkSchedule(G) {
     check(act.every(t => c[t.tid] === (G.cup.groups.find(x => x.tids.includes(t.tid)).tids.length - 1)), `${tag} 컵 조별 리그 경기 수 ${JSON.stringify(c)}`);
   }
 }
+// 시드는 1라운드 대진 그대로 끝까지 가야 한다(플레이인을 거친 7·8번 포함)
+function checkSeeds(G, tag) {
+  for (const c of ['E', 'W']) {
+    const first = {}; if (G.playoffs.byes) G.playoffs.byes[c].forEach((t, i) => { first[t] = i + 1; });
+    G.playoffs.rounds.forEach((r, i) => r.filter(s => s.conf === c).forEach(s => {
+      for (const [t, k] of [[s.h, s.hs], [s.a, s.as]]) {
+        if (i === 0) first[t] = k;
+        check(first[t] === k && G.teams[t].seasons[G.season].seed === k, `${tag} ${G.teams[t].abbr} 시드가 ${first[t]}번에서 ${k}번으로 바뀐다(기록 ${G.teams[t].seasons[G.season].seed})`);
+      }
+    }));
+    check(new Set(Object.values(first)).size === Object.keys(first).length, `${tag} ${c} 시드가 겹친다 ${JSON.stringify(first)}`);
+  }
+}
 function run(Y, n, prog) {
   const row = D.seasons[Y].teams[Y % D.seasons[Y].teams.length];
   const G = L.create({ startYear: Y, userAbbr: row[0], managerName: '점검', prog });
@@ -38,6 +51,7 @@ function run(Y, n, prog) {
     while (G.season === y && guard++ < 1500) {
       if (G.fired) { G.fired = null; G.board.conf = 50; }
       if (G.phase === 'draft') {
+        if (G.playoffs) checkSeeds(G, tag);
         const orders = G.draft.order.map(id => G.picks.find(p => p.id === id));
         const lost = (D.now.forfeit && Y === D.now.season) ? Object.values(D.now.forfeit).filter(l => l.includes(y)).length : 0;
         const bonus = orders.filter(p => p.bonus).length;

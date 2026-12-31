@@ -11,7 +11,7 @@
     const add = (ic, txt, href, lv = 'info') => out.push({ ic, txt, href, lv });
     for (const m of G.inbox) if (App.isTodo(m)) add(App.fromOf(m).ic, App.plainTitle(m.title), `inbox/${m.id}`, m.type === 'offer' ? 'warn' : 'info');
     if (G.phase === 'draft' && G.draft) add('cap', '드래프트가 진행 중입니다', 'draft', 'warn');
-    if (G.phase === 'resign') { const n = ps.filter(p => p.contract && p.contract.exp <= G.season).length; if (n) add('pen', `재계약할 선수 ${n}명이 기다립니다`, 'finance', 'warn'); }
+    if (G.phase === 'resign') { const n = ps.filter(p => p.contract && p.contract.exp <= G.season).length; if (n) add('pen', `재계약할 선수 ${n}명이 기다립니다`, 'finance', 'warn'); const w = ps.filter(p => F.optAt(p.contract, G.season + 1) === 'T').length; if (w) add('flag', `구단 옵션을 정할 선수 ${w}명`, 'finance', 'warn'); }
     if (ps.length > 15) add('users', `로스터가 ${ps.length}명입니다. 개막 전까지 15명으로 줄이세요`, 'squad', 'warn');
     const lu = HM.Lineup.lineup(G);
     if (lu.fixed) { const hurt = lu.slots.map(id => G.players[id]).filter(p => p && p.injury && p.injury.days > 0); if (hurt.length) add('board', `지정한 주전 ${hurt.map(p => p.name).join(', ')} 부상 — 코치가 대신 채웁니다`, 'tactics', 'warn'); }
@@ -87,7 +87,7 @@
 
   S.home = () => {
     const G = G_(), t = G.teams[G.userTid], r = L.rec(G, G.userTid), gp = r.w + r.l;
-    const conf = Season.standings(G, t.conf), pos = conf.findIndex(x => x.t.tid === t.tid), c = Math.round(G.board.conf);
+    const conf = Season.standings(G, t.conf), pos = conf.findIndex(x => x.t.tid === t.tid), c = Math.round(G.board.conf), bud = F.budget(G).pay - AI.payroll(G, t.tid);
     App.head({ title: '홈', sub: `${esc(t.ko)} · ${esc(Season.coachName(G))}` });
     const todo = App.todo();
     const from = Math.max(0, Math.min(pos - 3, conf.length - 7));
@@ -104,6 +104,7 @@
       ['최근 10경기', r.last.length ? `${r.last.filter(Boolean).length}-${r.last.filter(x => !x).length}` : '-', r.streak > 1 ? `${r.streak}연승 중` : r.streak < -1 ? `${-r.streak}연패 중` : ''],
       ['경기당 득실', gp ? ((r.pf - r.pa) / gp > 0 ? '+' : '') + ((r.pf - r.pa) / gp).toFixed(1) : '-', gp ? `${(r.pf / gp).toFixed(1)}점 넣고 ${(r.pa / gp).toFixed(1)}점 내줌` : ''],
       ['팀 분위기', Dyn.tone(Dyn.team(G, t.tid).avg), `결속 ${Dyn.team(G, t.tid).cohesion}`],
+      ['남은 연봉 예산', bud > 0 ? U.money(bud) : '없음', `<a class="lnk" href="#/finance/money">트레이드 현금 ${U.money(F.budget(G).cash)}</a>`],
     ];
     return `<div class="home">
       <div class="kpis wide">${kp.map(([a, b, d]) => `<div><h3>${a}</h3><b>${b}</b><div class="small muted">${d || '&nbsp;'}</div></div>`).join('')}
@@ -185,10 +186,11 @@
   }
   // 트레이드 제안: 받는 것과 주는 것을 표로
   function offerTable(o) {
-    const G = G_(), cy = AI.capYear(G);
-    const side = (ids, ks, head) => `<div><h3>${head}</h3><table class="t"><tbody>${ids.map(id => G.players[id]).filter(Boolean).map(p => `<tr data-pid="${p.pid}"><td>${App.plink(p)}</td><td class="c">${p.pos}</td><td class="r">${App.age(p)}세</td><td class="c">${App.ovr(p.ovr)}</td><td class="r">${U.money(p.contract?.amt)}</td></tr>`).join('')}${ks.map(id => G.picks.find(k => k.id === id)).filter(Boolean).map(k => `<tr><td colspan="5">${k.season} ${k.round}라운드 지명권 (${esc(G.teams[k.orig].abbr)})</td></tr>`).join('') || (ids.length ? '' : '<tr><td class="muted">없음</td></tr>')}</tbody></table><div class="small muted" style="margin-top:4px">연봉 합계 ${U.money(ids.reduce((s, id) => s + (G.players[id]?.contract?.amt || 0), 0))}</div></div>`;
+    const G = G_(), cy = AI.capYear(G), them = G.teams[o.a], me = G.teams[G.userTid];
+    const side = (ids, ks, head, cash) => `<div><h3>${head}</h3><table class="t"><tbody>${ids.map(id => G.players[id]).filter(Boolean).map(p => `<tr data-pid="${p.pid}"><td>${App.plink(p)}</td><td class="c">${p.pos}</td><td class="r">${App.age(p)}세</td><td class="c">${App.ovr(p.ovr)}</td><td class="r">${App.salTxt(p)}<div class="small muted">${p.contract ? U.seasonLabel(p.contract.exp) + '까지' : ''}</div></td></tr>`).join('')}${ks.map(id => G.picks.find(k => k.id === id)).filter(Boolean).map(k => `<tr><td colspan="5">${k.season} ${k.round}라운드 지명권 (${esc(G.teams[k.orig].abbr)})</td></tr>`).join('') || (ids.length || cash ? '' : '<tr><td class="muted">없음</td></tr>')}${cash ? `<tr><td colspan="5">현금 <b>${U.money(cash)}</b></td></tr>` : ''}</tbody></table><div class="small muted" style="margin-top:4px">연봉 합계 ${U.money(ids.reduce((s, id) => s + (G.players[id] ? App.salOf(G.players[id], cy) : 0), 0))}</div></div>`;
     const v = AI.tradeDelta(G, o, G.userTid), d = v.gets - v.gives;
-    return `<div class="grid g2" style="margin-top:12px">${side(o.ap, o.ak, '받는 것')}${side(o.bp, o.bk, '주는 것')}</div><div class="note" style="margin-top:10px">${I('report', 'sm')} 수석 코치: ${d > 1.2 ? '우리에게 이득으로 보입니다.' : d > -0.8 ? '서로 주고받는 것이 비슷합니다.' : '우리가 손해를 보는 거래로 보입니다.'} <span class="muted">(${U.seasonLabel(cy)} 연봉 총액 ${U.money(F.payroll(G, G.userTid, cy))})</span></div>`;
+    return `<div class="grid g2" style="margin-top:12px">${side(o.ap, o.ak, '받는 것', o.ac)}${side(o.bp, o.bk, '주는 것', o.bc)}</div>
+      <table class="t dealt" style="margin-top:10px"><thead><tr><th>${U.seasonLabel(cy)}</th><th class="r">${esc(me.abbr)}</th><th class="r">${esc(them.abbr)}</th></tr></thead><tbody>${App.dealMoney(o)}</tbody></table><div class="note" style="margin-top:10px">${I('report', 'sm')} 수석 코치: ${d > 1.2 ? '우리에게 이득으로 보입니다.' : d > -0.8 ? '서로 주고받는 것이 비슷합니다.' : '우리가 손해를 보는 거래로 보입니다.'}</div>`;
   }
   A.readAll = () => { for (const m of G_().inbox) m.read = true; App.toast('모두 읽음으로 표시했습니다'); App.rerender(); };
   A.offerAccept = el => {
@@ -206,7 +208,7 @@
   A.offerDecline = el => { const m = G_().inbox.find(x => x.id === +el.dataset.id); m.done = '제안을 거절했습니다.'; App.rerender(); };
   A.offerEdit = el => {
     const o = G_().inbox.find(x => x.id === +el.dataset.id).offer;
-    App.ui.trade = { partner: o.a, mine: o.bp.slice(), theirs: o.ap.slice(), myPicks: o.bk.slice(), theirPicks: o.ak.slice() };
+    App.ui.trade = { partner: o.a, mine: o.bp.slice(), theirs: o.ap.slice(), myPicks: o.bk.slice(), theirPicks: o.ak.slice(), myCash: o.bc || 0, theirCash: o.ac || 0 };
     App.go('#/trade');
   };
   App.tradeAllowed = () => {

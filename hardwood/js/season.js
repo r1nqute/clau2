@@ -33,11 +33,12 @@
   }
   // 지금 우리가 계약할 수 있는 형편인지
   function signNote(G) {
-    const n = L.roster(G, G.userTid).length, cy = AI.capYear(G), room = AI.capRoom(G, G.userTid);
+    const n = L.roster(G, G.userTid).length, cy = AI.capYear(G), room = AI.capRoom(G, G.userTid), b = F.budget(G), left = b.pay - AI.payroll(G, G.userTid);
     const parts = [];
     if (n >= 15) parts.push('<b class="warntx">로스터가 꽉 찼습니다(15명)</b> — 계약하려면 먼저 한 명을 방출하거나 트레이드하세요.');
-    if (room <= 0) parts.push(`<b class="warntx">샐러리캡 여유가 없습니다</b> — ${cy >= 1999 && !G.teams[G.userTid].mleUsed ? `미드레벨 예외(${U.money(F.mle(cy))}) 이하나 ` : ''}최저 연봉(${U.money(F.minSal(cy))})으로만 제안할 수 있습니다.`);
+    if (room <= 0) parts.push(`<b class="warntx">샐러리캡 여유가 없습니다</b> — ${F.tools(G, G.userTid).filter(e => e.k !== 'min' && e.left > 0).map(e => `${e.name}(${U.money(e.left)}) 이하나 `).slice(0, 1).join('')}최저 연봉(${U.money(F.minSal(cy))})으로만 제안할 수 있습니다.`);
     else parts.push(`캡 여유 ${U.money(room)}`);
+    parts.push(left > 0 ? `연봉 예산은 ${U.money(left)} 남았습니다.` : '<b class="warntx">연봉 예산을 다 썼습니다</b> — 최저 연봉 계약만 할 수 있습니다.');
     return `<div class="small muted">${parts.join('<br>')}</div>`;
   }
   // 이 선수가 걸리는 알림(조건 이름들)
@@ -236,7 +237,7 @@
       L.makeDraftClass(G, y);
       for (const t of G.teams) L.addPicks(G, t, y + 3);
     }
-    for (const t of G.teams) { L.rec(G, t.tid); if (first) t.mleUsed = false; } // 예외 조항은 자유계약 시장이 열릴 때(7월) 새로 생긴다
+    for (const t of G.teams) L.rec(G, t.tid);
     // 선수 시즌 시작 상태
     for (const p of Object.values(G.players)) {
       if (p.tid < -1) continue;
@@ -264,15 +265,25 @@
     { lv: 4, txt: '컨퍼런스 결승까지 올라가라' },
     { lv: 5, txt: '파이널 진출, 그 이상 — 우승에 도전하라' },
   ];
-  function setExpectation(G) {
+  // 전력 순위로 본 이번(다음) 시즌 목표 단계
+  function expLevel(G) {
     const n = G.teams.length;
     const ranked = G.teams.map(t => ({ tid: t.tid, s: L.strength(G, t.tid) })).sort((a, b) => b.s - a.s);
-    ranked.forEach((x, i) => { G.teams[x.tid].preRank = i + 1; }); // 시즌 전 전력 순위(올해의 감독 계산에 쓴다)
     const r = ranked.findIndex(x => x.tid === G.userTid) / n;
-    const lv = r < 0.1 ? 5 : r < 0.24 ? 4 : r < 0.47 ? 3 : r < 0.7 ? 2 : 1;
+    return { n, ranked, lv: r < 0.1 ? 5 : r < 0.24 ? 4 : r < 0.47 ? 3 : r < 0.7 ? 2 : 1 };
+  }
+  function setExpectation(G) {
+    const { n, ranked, lv } = expLevel(G);
+    ranked.forEach((x, i) => { G.teams[x.tid].preRank = i + 1; }); // 시즌 전 전력 순위(올해의 감독 계산에 쓴다)
     G.board.exp = { lv, txt: EXP[lv - 1].txt, rank: ranked.findIndex(x => x.tid === G.userTid) + 1 };
+    const b = F.reviewBudget(G, lv);
     msg(G, `${U.seasonLabel(G.season)} 시즌 구단 수뇌부의 기대`,
-      `구단주와 이사회는 이번 시즌 <b>${EXP[lv - 1].txt}</b>는 목표를 세웠습니다.<br>프리시즌 전력 평가는 리그 ${n}개 팀 중 <b>${G.board.exp.rank}위</b>입니다.<br>현재 이사회 신뢰도: ${Math.round(G.board.conf)}/100`, { type: 'board' });
+      `구단주와 이사회는 이번 시즌 <b>${EXP[lv - 1].txt}</b>는 목표를 세웠습니다.<br>프리시즌 전력 평가는 리그 ${n}개 팀 중 <b>${G.board.exp.rank}위</b>입니다.<br>현재 이사회 신뢰도: ${Math.round(G.board.conf)}/100<br><br>${b.up ? `목표가 높아진 만큼 연봉 예산도 <b>${U.money(b.up)}</b> 늘었습니다.<br>` : ''}${budgetTxt(G)}`, { type: 'board' });
+  }
+  // 이사회가 맡긴 돈을 한눈에
+  function budgetTxt(G) {
+    const b = F.budget(G), pay = AI.payroll(G, G.userTid), left = b.pay - pay;
+    return `<b>감독님께 맡긴 예산(${U.seasonLabel(b.y)})</b><br>연봉 예산 <b>${U.money(b.pay)}</b> — ${b.txt}. 지금 연봉 총액 ${U.money(pay)}, ${left >= 0 ? `남은 예산 <b>${U.money(left)}</b>` : `<span class="warntx">${U.money(-left)} 초과</span>`}<br>트레이드에 쓸 현금 <b>${U.money(b.cash)}</b>`;
   }
 
   // ---------- 경기 ----------
@@ -284,7 +295,7 @@
       const fa = L.fas(G).filter(x => !(x.injury && x.injury.days > 0) && !AI.reserved(G, x)).sort((a, b) => b.ovr - a.ovr)[0];
       let p = fa;
       if (!p) { p = L.genPlayer(G, { ovr: 62 + Math.random() * 5, pa: 66, age: 23 + Math.random() * 6, tid }); G.players[p.pid] = p; }
-      p.tid = tid; p.contract = { amt: F.minSal(G.season), exp: G.season }; p.signedDate = G.date; add.push(p);
+      AI.sign(G, p, tid, F.minSal(G.season, p.yearsPro), 1, { tool: 'min', own: false }); add.push(p);
     }
     if (add.length && tid === G.userTid) msg(G, '부상 구제 긴급 계약', `뛸 수 있는 선수가 모자라 최저 연봉으로 <b>${add.map(p => p.name).join(', ')}</b> 선수와 시즌 끝까지 계약했습니다. 로스터가 15명을 넘으면 부상자가 돌아올 때 정리하세요.`, { type: 'contract' });
     return add;
@@ -482,7 +493,8 @@
     // 첫 라운드는 다음 토요일과 일요일에 나눠 시작한다
     const sat = firstWeekdayOnOrAfter(G.date, 6);
     rounds[0].forEach((s2, i) => { s2.next = U.addDays(sat, i % 2); });
-    for (const c of ['E', 'W']) for (const tid of teams[c]) L.rec(G, tid).po = 0;
+    // 플레이인을 거치면 7·8번 시드가 순위와 달라진다
+    for (const c of ['E', 'W']) teams[c].forEach((tid, i) => { const r = L.rec(G, tid); r.po = 0; r.seed = i + 1; });
     // 드래프트 로터리
     doLottery(G);
     const inPO = teams.E.includes(G.userTid) || teams.W.includes(G.userTid);
@@ -588,7 +600,8 @@
     if (!round.every(s => s.done)) return;
     if (po.cur === 3) return finishPlayoffs(G, round[0]);
     const next = [];
-    const seedOf = tid => L.rec(G, tid).seed;
+    // 첫 라운드 대진에 적힌 시드를 쓴다(예전 저장은 순위가 시드로 남아 있을 수 있다)
+    const seedOf = tid => { const s = po.rounds[0].find(x => x.h === tid || x.a === tid); return s ? (s.h === tid ? s.hs : s.as) || L.rec(G, tid).seed : L.rec(G, tid).seed; };
     const win = s => s.winner;
     if (po.cur === 0) {
       for (const c of ['E', 'W']) {
@@ -850,7 +863,13 @@
     }
     G.draft = { year: y, order: picks.map(k => k.id), idx: 0, results: [] };
     G.phase = 'draft'; G.date = G.date < G.cal.draft ? G.cal.draft : U.addDays(G.date, 1);
-    AI.setStrategies(G); marketNews(G);
+    // 이제부터 연봉은 다음 시즌 기준으로 센다
+    for (const p of Object.values(G.players)) if (p.contract) F.sync(p.contract, y + 1);
+    for (const x of G.dead || []) F.sync(x, y + 1);
+    AI.setStrategies(G);
+    F.setBudget(G, y + 1, expLevel(G).lv);
+    msg(G, `${U.seasonLabel(y + 1)} 시즌 예산`, `이사회가 다음 시즌 예산을 정했습니다.<br><br>${budgetTxt(G)}<br><br>연봉 예산과 트레이드 현금은 <a class="lnk" href="#/finance/money">자금·예산</a> 화면에서 서로 옮기거나 늘려 달라고 요청할 수 있습니다.`, { type: 'board' });
+    marketNews(G);
     msg(G, `${y} NBA 드래프트`, '드래프트 날입니다. <b>드래프트</b> 화면에서 우리 차례에 선수를 지명하세요. 유망주 목록과 스카우팅 평가를 참고하세요.' + prNote, { type: 'draft' });
   }
   function draftPlayer(G, pid) {
@@ -861,11 +880,12 @@
     const overall = dr.idx + 1;
     p.tid = pk.tid;
     p.draft = { year: y, round: pk.round, pick: overall, abbr: T(G, pk.tid).abbr, tid: pk.tid };
-    p.contract = pk.round === 1 ? { amt: F.rookieScale(overall, y + 1), exp: y + 4, rookie: true } : { amt: F.minSal(y + 1), exp: y + 2 };
+    p.contract = pk.round === 1 ? F.rookieDeal(Math.min(30, overall), y + 1) : F.secondDeal(overall, y + 1);
     p.yearsPro = 0; p.morale = 70;
     pk.used = true; // 쓴 지명권은 더 거래할 수 없다
     dr.results.push({ pick: overall, round: pk.round, tid: pk.tid, pid, real: p.prospect?.realPick || null });
     if (pk.tid === G.userTid) msg(G, `드래프트: ${p.name} 지명`, `${pk.round}라운드 ${dr.order.slice(0, dr.idx + 1).filter(id => (G.picks.find(k => k.id === id) || {}).round === pk.round).length}순위(전체 ${overall}순위)${pk.bonus ? ' · 우선권 보너스 지명' : ''}로 <b>${p.name}</b>(${p.pos}, ${P.age(p, y + 1)}세)를 지명했습니다.${p.prospect?.realPick ? `<br><small>실제 역사에서는 ${p.prospect.realPick}순위 지명</small>` : ''}`, { type: 'draft', pid });
+    if (pk.tid === G.userTid) F.coverBudget(G);
     if (overall <= 3) news(G, `${y} 드래프트 ${overall}순위: ${p.name} → ${nm(G, pk.tid)}`, { type: 'draft' });
     dr.idx++;
   }
@@ -888,9 +908,19 @@
     G.picks = G.picks.filter(k => k.season > y);
     for (const t of G.teams) L.addPicks(G, t, y + 4);
     G.phase = 'resign'; G.date = G.date < G.cal.resign ? G.cal.resign : U.addDays(G.date, 1);
+    optionNews(G, AI.decideOptions(G));
     scanFA(G);
     const exp = L.roster(G, G.userTid).filter(p => p.contract && p.contract.exp <= y);
     msg(G, '재계약 기간', exp.length ? `계약이 끝나는 선수가 ${exp.length}명 있습니다: ${exp.map(p => p.name).join(', ')}.<br><b>재정·계약</b> 화면에서 재계약 여부를 정하세요. 다음 단계로 넘어가면 재계약하지 않은 선수는 자유계약 시장에 나갑니다.` : '올해 계약이 끝나는 선수가 없습니다.', { type: 'contract' });
+  }
+
+  // 옵션 결과 알림: 우리 선수는 편지로, 이름난 선수는 뉴스로
+  function optionNews(G, list) {
+    const y = G.season + 1, mine = list.filter(x => x.tid === G.userTid), wait = L.roster(G, G.userTid).filter(p => F.optAt(p.contract, y) === 'T');
+    const li = x => `<li><a class="lnk" href="#/player/${x.p.pid}">${U.esc(x.p.name)}</a> — ${x.by === 'P' ? (x.stay ? `선수 옵션을 써서 남습니다(${U.money(F.salAt(x.p.contract, y))})` : '<b class="warntx">선수 옵션을 거절하고 시장에 나옵니다</b>') : x.stay ? '구단 옵션을 행사했습니다' : '구단 옵션을 포기했습니다'}</li>`;
+    if (mine.length || wait.length) msg(G, '계약 옵션', `${mine.length ? `<ul>${mine.map(li).join('')}</ul>` : ''}${wait.length ? `구단 옵션을 정할 선수가 <b>${wait.length}명</b> 있습니다: ${wait.map(p => `<a class="lnk" href="#/player/${p.pid}">${U.esc(p.name)}</a>(${U.money(F.salAt(p.contract, y))})`).join(', ')}.<br><b>재정·계약</b> 화면에서 행사하거나 포기하세요. 그냥 넘어가면 모두 행사합니다.` : ''}`, { type: 'contract' });
+    const out = list.filter(x => !x.stay && x.by === 'P' && x.p.ovr >= 79).sort((a, b) => b.p.ovr - a.p.ovr).slice(0, 8);
+    if (out.length) news(G, `선수 옵션을 거절하고 FA로: ${out.map(x => x.p.name).join(', ')}`, { type: 'fa' });
   }
 
   // 코치에게 맡긴 드래프트: 남은 지명을 모두 끝낸다
@@ -904,6 +934,7 @@
   }
   // 코치에게 맡긴 재계약
   function autoResignUser(G) {
+    optionNews(G, AI.decideOptions(G, true));
     const { kept, left } = AI.resignTeam(G, G.teams[G.userTid]);
     if (kept.length || left.length) msg(G, '코치진 재계약 결과', (kept.length ? `재계약: ${kept.map(p => `<b>${p.name}</b>(${U.money(p.contract.amt)}×${p.contract.exp - G.season}년)`).join(', ')}<br>` : '') + (left.length ? `떠난 선수: ${left.map(p => p.name).join(', ')}` : ''), { type: 'contract' });
   }
@@ -920,18 +951,16 @@
     let delta = ach >= lv ? 6 + (ach - lv) * 8 : -(lv - ach) * 11;
     if (r.po >= 4) delta = Math.max(delta, 25);
     if (lv === 1 && wp >= 0.3) delta = Math.max(delta, 2);
-    const pay = F.payroll(G, G.userTid, y), tax = F.taxLine(y);
-    const taxBill = Math.max(0, pay - tax) * 1.5;
-    if (taxBill > 0 && ach < lv) delta -= 4;
+    const books = G.teams.map(tm => F.ledger(G, tm.tid, y)), mine = books[G.userTid], bud = t.budget && t.budget.y === y ? t.budget : null;
+    if (mine.tax > 0 && ach < lv) delta -= 4;
+    if (bud && bud.extra && ach < lv) delta -= 4; // 예산을 더 받아 가고도 목표를 못 이뤘다
     G.board.conf = U.clamp(G.board.conf + delta, 0, 100);
-    // 재정
+    // 재정: 이익의 일부는 구단 자금으로 쌓이고, 손실은 그대로 빠진다
     for (const tm of G.teams) {
-      const rr = L.rec(G, tm.tid);
-      const cap = F.cap(y);
-      const rev = cap * (0.95 + 0.45 * tm.pop + 0.35 * tm.hype) + Math.max(0, rr.po + 1) * cap * 0.05;
-      const exp2 = F.payroll(G, tm.tid, y) + Math.max(0, F.payroll(G, tm.tid, y) - F.taxLine(y)) * 1.5;
-      rr.rev = Math.round(rev); rr.expense = Math.round(exp2);
-      tm.cash = (tm.cash || 0) + Math.round(rev - exp2);
+      const rr = L.rec(G, tm.tid), bk = books[tm.tid], cap = F.cap(y);
+      rr.rev = bk.rev; rr.expense = bk.exp; rr.fin = bk;
+      if (bk.tax > 0) tm.taxY = (tm.taxY || []).filter(k => k > y - 6 && k !== y).concat(y);
+      tm.cash = Math.round(U.clamp((tm.cash || 0) + (bk.net > 0 ? bk.net * 0.15 : bk.net), -cap, cap * 0.6));
       tm.hype = U.clamp(tm.hype * 0.6 + (rr.w / Math.max(1, rr.w + rr.l)) * 0.4 + (rr.po >= 2 ? 0.05 : 0), 0.05, 0.98);
     }
     const h = G.history[y] = G.history[y] || {};
@@ -940,7 +969,8 @@
     const poTxt = ['플레이오프 진출 실패', '플레이오프 1라운드 탈락', '컨퍼런스 준결승 탈락', '컨퍼런스 결승 탈락', '파이널 준우승', 'NBA 우승'][r.po + 1];
     msg(G, `${U.seasonLabel(y)} 시즌 평가`,
       `성적: <b>${r.w}승 ${r.l}패</b>, ${poTxt}<br>목표: ${G.board.exp?.txt || '-'}<br>이사회 평가: ${delta >= 0 ? '만족' : '불만'} (${delta >= 0 ? '+' : ''}${delta}) → 신뢰도 <b>${Math.round(G.board.conf)}</b>/100` +
-      (taxBill ? `<br>사치세 납부: ${U.money(taxBill)}` : ''), { type: 'board' });
+      `<br><br><b>재정 결산</b><br>수입 ${U.money(mine.rev)} · 지출 ${U.money(mine.exp)} → ${mine.net >= 0 ? `<b class="goodtx">${U.money(mine.net)} 흑자</b>` : `<b class="badtx">${U.money(-mine.net)} 적자</b>`}` +
+      (mine.tax ? `<br>사치세 납부 <b>${U.money(mine.tax)}</b>` : mine.taxShare ? `<br>사치세 분배금 <b>${U.money(mine.taxShare)}</b>을 받았습니다(낸 팀 ${mine.payers}곳).` : ''), { type: 'board' });
     if (G.board.conf <= 12) {
       G.fired = { season: y, team: G.userTid };
       msg(G, '해임 통보', `이사회는 더 이상 감독님을 신뢰하지 않습니다. ${nm(G, G.userTid)} 감독직에서 해임되었습니다.`, { type: 'board' });
@@ -961,6 +991,7 @@
   function endResign(G) {
     const y = G.season;
     for (const p of L.roster(G, G.userTid)) {
+      if (F.optAt(p.contract, y + 1) === 'T') AI.takeOption(p, y + 1); // 정하지 않은 구단 옵션은 행사한 것으로
       if (p.contract && p.contract.exp <= y) { p.lastTid = G.userTid; p.tid = -1; p.contract = null; }
     }
     const left = AI.aiResign(G);
@@ -968,7 +999,6 @@
     const big = left.filter(p => p.ovr >= 82).slice(0, 8);
     if (big.length) news(G, `FA 시장 주요 선수: ${big.map(p => p.name).join(', ')}`, { type: 'fa' });
     G.phase = 'fa'; G.date = G.date < G.cal.fa ? G.cal.fa : U.addDays(G.date, 1);
-    for (const t of G.teams) t.mleUsed = false; // 새 시즌 몫의 예외 조항
     const added = Prog.injectEntrants(G, y + 1);
     for (const p of added) if (p.tid >= 0) news(G, `${p.name}, ${nm(G, p.tid)} 합류`, { type: 'fa' });
     scanFA(G);
@@ -1092,7 +1122,7 @@
         const healthy = ps.filter(p => !(p.injury && p.injury.days > 0)).length;
         if (healthy < 10 && ps.length < 15) {
           const fa = L.fas(G).filter(x => !AI.reserved(G, x)).sort((a, b) => b.ovr - a.ovr)[0];
-          if (fa) { fa.tid = t.tid; fa.contract = { amt: F.minSal(G.season), exp: G.season }; fa.signedDate = G.date; }
+          if (fa) AI.sign(G, fa, t.tid, F.minSal(G.season, fa.yearsPro), 1, { tool: 'min' });
         }
       }
       if (beforeDeadline) marketNews(G);
@@ -1104,7 +1134,7 @@
         if (o) msg(G, `트레이드 제안: ${nm(G, o.a)}`, tradeText(G, o, true), { type: 'offer', offer: o });
       }
       if (G.date === G.cal.deadline) msg(G, '트레이드 마감', '오늘로 트레이드 마감입니다. 플레이오프가 끝날 때까지 트레이드를 할 수 없습니다.', { type: 'info' });
-      if (Math.random() < 0.08) AI.faDay(G, 0.15);
+      if (Math.random() < 0.2) AI.faDay(G, 0.3); else AI.faTick(G);
       // 주간: 사기
       if (monday) weeklyMorale(G);
       if (HM.Events) {
@@ -1126,9 +1156,9 @@
   function tradeText(G, o, forUser) {
     const pl = ids => ids.map(id => G.players[id]).map(p => `${p.name}(${Math.round(p.ovr)})`).join(', ');
     const pk = ids => ids.map(id => { const k = G.picks.find(x => x.id === id); return `${k.season} ${k.round}라운드 지명권(${G.teams[k.orig].abbr})`; }).join(', ');
-    const side = (ps, ks) => [pl(ps), pk(ks)].filter(Boolean).join(', ') || '없음';
-    if (forUser) return `${U.josa(nm(G, o.a), '이/가')} 트레이드를 제안했습니다.<br><br><b>받는 것:</b> ${side(o.ap, o.ak)}<br><b>주는 것:</b> ${side(o.bp, o.bk)}`;
-    return `트레이드: ${nm(G, o.a)} ⇄ ${nm(G, o.b)} — ${G.teams[o.a].abbr} 받음: ${side(o.bp, o.bk)} / ${G.teams[o.b].abbr} 받음: ${side(o.ap, o.ak)}`;
+    const side = (ps, ks, cash) => [pl(ps), pk(ks), cash ? `현금 ${U.money(cash)}` : ''].filter(Boolean).join(', ') || '없음';
+    if (forUser) return `${U.josa(nm(G, o.a), '이/가')} 트레이드를 제안했습니다.<br><br><b>받는 것:</b> ${side(o.ap, o.ak, o.ac)}<br><b>주는 것:</b> ${side(o.bp, o.bk, o.bc)}`;
+    return `트레이드: ${nm(G, o.a)} ⇄ ${nm(G, o.b)} — ${G.teams[o.a].abbr} 받음: ${side(o.bp, o.bk, o.bc)} / ${G.teams[o.b].abbr} 받음: ${side(o.ap, o.ak, o.ac)}`;
   }
 
   function weeklyMorale(G) {

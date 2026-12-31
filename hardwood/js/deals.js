@@ -4,21 +4,21 @@
   const U = HM.U, L = HM.L, P = HM.P, F = HM.Fin, AI = HM.AI;
   const OFF = { draft: 1, resign: 1, fa: 1 };
 
-  const side = (G, tid) => { const cy = AI.capYear(G), ros = L.roster(G, tid); return { tid, ros, n: ros.length, pay: F.payroll(G, tid, cy), cap: F.cap(cy) }; };
+  // 한 팀의 형편: ros는 지금 트레이드할 수 있는 선수(계약이 끝난 선수는 뺀다), fx는 연봉 규정 검사용
+  const side = (G, tid) => { const cy = AI.capYear(G), all = L.roster(G, tid), fx = F.side(G, tid, cy); return { tid, y: cy, all, ros: all.filter(p => p.contract && p.contract.exp >= cy), n: all.length, pay: fx.pay, cap: fx.cap, fx }; };
   const amt = p => p.contract ? p.contract.amt : 0;
   const within = (from, to, d) => !!from && U.dayDiff(from, to) <= d;
 
   // T가 받는 것(getP 선수, getK 지명권)의 대가로 pool·picks에서 내줄 수 있는 규정 안의 조합을 모두 훑는다
   // each({ps, ks, out}) — 가치 판단은 부르는 쪽이 한다
   function packages(G, T, O, getP, getK, pool, pickSets, each) {
-    const m = getP.length, inT = getP.reduce((s, p) => s + amt(p), 0), slack = T.cap * 0.001, floor = OFF[G.phase] ? 0 : 12;
+    const m = getP.length, ins = getP.map(amt), floor = OFF[G.phase] ? 0 : 12;
     const test = ps => {
-      const k = ps.length, out = ps.reduce((s, p) => s + amt(p), 0);
+      const k = ps.length, outs = ps.map(amt);
       const nT = T.n - k + m, nO = O.n - m + k;
       if (nT > 15 || nO > 15 || nT < Math.min(floor, T.n) || nO < Math.min(floor, O.n)) return;
-      if (T.pay - out + inT > T.cap && inT > out * 1.25 + slack) return;
-      if (O.pay - inT + out > O.cap && out > inT * 1.25 + slack) return;
-      for (const ks of pickSets) if (k + ks.length) each(ps, ks, out);
+      const f = F.fits(T.fx, outs, ins, k > 1); if (!f.ok || !F.fits(O.fx, ins, outs, k > 1).ok) return;
+      for (const ks of pickSets) if (k + ks.length) each(ps, ks, f.out, f);
     };
     test([]);
     for (let i = 0; i < pool.length; i++) {
@@ -45,12 +45,13 @@
   // ---------- 자리 맞음 ----------
   // 그 자리에서 몇 번째로 잘하는 선수가 되나: 주전이면 더 값을 치고, 자리가 겹치면 덜 친다
   function fitIn(T, p, minus = []) {
-    const same = T.ros.filter(x => x.pos === p.pos && x.pid !== p.pid && !minus.includes(x)).map(x => x.ovr).sort((a, b) => b - a);
+    const same = T.all.filter(x => x.pos === p.pos && x.pid !== p.pid && !minus.includes(x)).map(x => x.ovr).sort((a, b) => b - a);
     return p.ovr > (same[0] || 0) ? 1.14 : p.ovr > (same[1] || 0) ? 1.05 : 0.9;
   }
-  const fitOut = (T, p) => { const r = T.ros.filter(x => x.pos === p.pos && x.ovr > p.ovr).length; return r === 0 ? 1.08 : r === 1 ? 1 : 0.88; };
+  const fitOut = (T, p) => { const r = T.all.filter(x => x.pos === p.pos && x.ovr > p.ovr).length; return r === 0 ? 1.08 : r === 1 ? 1 : 0.88; };
 
   // ---------- AI끼리 ----------
+  const times = (v, k) => v > 0 ? v * k : v; // 부담스러운 계약(마이너스)은 자리와 상관없이 그대로
   const pickTeam = (list, w) => { const i = U.wpick(list.map((_, k) => k), list.map(w)); return list[i]; };
   const form = (G, t) => { const r = L.rec(G, t.tid); return r.w + r.l > 9 ? r.w / (r.w + r.l) - 0.5 : 0; };
   function aiTrade(G) {
@@ -62,6 +63,7 @@
     // 오래 못 뛰는 선수를 즉시 전력으로 사지는 않는다(오프시즌에는 개막까지 나을 부상이면 괜찮다)
     const hurt = p => p.injury && p.injury.days > (OFF[G.phase] ? 110 : 25);
     const roll = Math.random();
+    if (roll > 0.8) { const o = dump(G, p => fresh(p)); if (o) return o; }
     if (roll < 0.62) {
       // 1) 우승 도전 팀이 리빌딩 팀의 즉시 전력을 데려온다
       const con = pickTeam(ai, t => (t.strategy === 'contend' ? 3 : t.strategy === 'mid' ? 1 : 0.05) * (1 + 1.5 * form(G, t)));
@@ -77,29 +79,72 @@
     const X = side(G, buyer.tid), Y = side(G, seller.tid);
     const cand = Y.ros.filter(want).map(p => {
       const star = p.ovr >= 86 ? 0.06 : p.ovr >= 82 ? 0.35 : 1; // 간판 선수는 좀처럼 나오지 않는다
-      return { p, s: (AI.value(G, p, X.tid) * fitIn(X, p) / Math.max(0.2, AI.giveValue(G, p, Y.tid) * fitOut(Y, p))) * star * (0.7 + Math.random() * 0.6) };
+      return { p, s: (times(AI.value(G, p, X.tid, { raw: true }), fitIn(X, p)) / Math.max(0.2, times(AI.giveValue(G, p, Y.tid), fitOut(Y, p)))) * star * (0.7 + Math.random() * 0.6) };
     }).filter(c => c.s > 0.75).sort((a, b) => b.s - a.s).slice(0, 4);
     const sets = pickSets(G, X.tid), kvX = new Map(), kvY = new Map();
     for (const k of new Set(sets.flat())) { kvX.set(k, AI.pickValue(G, k, X.tid)); kvY.set(k, AI.pickValue(G, k, Y.tid)); }
     for (const { p } of cand) {
-      const getX = AI.value(G, p, X.tid) * fitIn(X, p), giveY = AI.giveValue(G, p, Y.tid) * fitOut(Y, p);
-      const pool = X.ros.filter(x => !skip(x)).map(x => ({ x, g: AI.giveValue(G, x, X.tid) * fitOut(X, x), r: AI.value(G, x, Y.tid) * fitIn(Y, x, [p]) }))
+      const getX = times(AI.value(G, p, X.tid, { raw: true }), fitIn(X, p)), giveY = times(AI.giveValue(G, p, Y.tid), fitOut(Y, p));
+      const pool = X.ros.filter(x => !skip(x)).map(x => ({ x, g: times(AI.giveValue(G, x, X.tid), fitOut(X, x)), r: times(AI.value(G, x, Y.tid, { raw: true }), fitIn(Y, x, [p])) }))
         .filter(o => o.g < getX).sort((a, b) => b.r / (b.g + 0.4) - a.r / (a.g + 0.4)).slice(0, 12);
       const by = new Map(pool.map(o => [o.x, o]));
       let best = null, bs = 0;
-      packages(G, X, Y, [p], [], pool.map(o => o.x), sets, (ps, ks) => {
-        let g = 0, r = 0, top = 0;
+      const inP = amt(p);
+      packages(G, X, Y, [p], [], pool.map(o => o.x), sets, (ps, ks, out) => {
+        // 사치세가 늘고 주는 것도 셈에 넣는다
+        let g = AI.taxCost(G, X.tid, X.pay, X.pay - out + inP), r = -AI.taxCost(G, Y.tid, Y.pay, Y.pay - inP + out), top = 0;
         for (const x of ps) { const o = by.get(x); g += o.g; r += o.r; if (o.r > top) top = o.r; }
         if (ps.length > 1) r -= (r - top) * 0.25; // 자리 하나에 여러 명을 받으면 덜 친다
         for (const k of ks) { g += kvX.get(k); r += kvY.get(k); }
         const sx = getX - g * 1.03 - 0.05, sy = r - giveY * 1.03 - 0.05;
         if (sx <= 0 || sy <= 0) return;
         const s = Math.min(sx / (getX + 0.3), sy / (giveY + 0.3)) * (0.6 + Math.random() * 0.8) - ps.length * 0.02 - ks.length * 0.03;
-        if (!best || s > bs) { best = { ps, ks }; bs = s; }
+        if (!best || s > bs) { best = { ps, ks, sx }; bs = s; }
       });
       if (!best) continue;
       const o = { a: X.tid, b: Y.tid, ap: best.ps.map(x => x.pid), bp: [p.pid], ak: best.ks.map(k => k.id), bk: [] };
       if (AI.tradeCheck(G, o).length) continue;
+      if (Math.random() < 0.35) addCash(G, o, best.sx * 0.5);
+      AI.execTrade(G, o);
+      return o;
+    }
+    return null;
+  }
+  // 실제처럼 세 건에 한 건쯤은 현금이 함께 오간다(11만 달러의 형식적인 금액부터 한도까지). o.a가 보낸다
+  const CASH = [0.013, 0.03, 0.06, 0.09, 0.13, 0.13, 0.18, 0.24, 0.35, 0.5, 0.75, 1];
+  function addCash(G, o, room) {
+    const y = AI.capYear(G), lim = F.cashLimit(y);
+    for (let i = 0; i < 4; i++) {
+      const k = Math.max(F.cashMin(y), Math.round(lim * U.pick(CASH) / 10) * 10);
+      if (F.cashValue(y, k) > room) continue;
+      o.ac = k; if (!AI.tradeCheck(G, o).length) return k;
+      delete o.ac;
+    }
+    return 0;
+  }
+  // 연봉을 덜어 내려는 구단이 캡 여유나 트레이드 예외가 있는 구단에 선수를 넘긴다. 떠안는 대가로 지명권·현금을 얹는다
+  // 받는 쪽 로스터가 15명이면 최저 연봉 선수 한 명을 돌려보낸다. only: 이 구단들에만 제안(성사시키지 않고 제안만 돌려준다)
+  function dump(G, skip, only) {
+    const cy = AI.capYear(G), cap = F.cap(cy);
+    const over = G.teams.filter(t => t.tid !== G.userTid).map(t => ({ t, by: F.payroll(G, t.tid, cy) - Math.min(F.payLimit(G, t.tid, cy), F.hasTax(cy) ? F.taxLine(cy) * 1.02 : Infinity) })).filter(x => x.by > cap * 0.008);
+    if (!over.length) return null;
+    const X = side(G, pickTeam(over, x => x.by).t.tid);
+    const cand = X.ros.filter(p => !skip(p) && p.ovr < 84 && amt(p) > cap * 0.019 && !p.contract.rookie).map(p => ({ p, g: AI.giveValue(G, p, X.tid) }))
+      .map(c => Object.assign(c, { s: AI.taxCost(G, X.tid, X.pay, X.pay - amt(c.p)) * -1 + amt(c.p) / cap * 2.5 - c.g })).filter(c => c.s > 0.12).sort((a, b) => b.s - a.s).slice(0, 4);
+    if (!cand.length) return null;
+    const sets = pickSets(G, X.tid, 1), to = U.shuffle((only || G.teams.filter(t => t.tid !== G.userTid && t.tid !== X.tid)).slice());
+    for (const c of cand) for (const t of to) {
+      const Y = side(G, t.tid);
+      const q = Y.n > 14 ? Y.ros.filter(x => !skip(x) && x.ovr < 72 && amt(x) < F.minSal(cy) * 2.2).sort((a, b) => AI.value(G, a, t.tid) - AI.value(G, b, t.tid))[0] : null, bk = q ? [amt(q)] : [];
+      if (Y.n > 14 && !q || !q && X.n < 13) continue;
+      if (!F.fits(Y.fx, bk, [amt(c.p)]).ok || Y.pay + amt(c.p) - (bk[0] || 0) > F.payLimit(G, t.tid, cy)) continue;
+      const need = 0.22 - AI.value(G, c.p, t.tid, { raw: true }) + (q ? AI.giveValue(G, q, t.tid) : 0);
+      const pay = sets.map(ks => ({ ks, x: U.sum(ks.map(k => AI.pickValue(G, k, X.tid))), y: U.sum(ks.map(k => AI.pickValue(G, k, t.tid))) })).filter(q => q.y >= need && q.x < c.s).sort((a, b) => a.x - b.x)[0];
+      if (!pay) continue;
+      const o = { a: X.tid, b: t.tid, ap: [c.p.pid], bp: q ? [q.pid] : [], ak: pay.ks.map(k => k.id), bk: [] };
+      if (AI.tradeCheck(G, o).length) continue;
+      if (Math.random() < 0.6) addCash(G, o, Math.max(0.12, (c.s - pay.x) * 0.5));
+      if (only) return o;
       AI.execTrade(G, o);
       return o;
     }
@@ -111,9 +156,11 @@
     if (G.phase === 'regular') {
       if (G.date > G.cal.deadline) return [];
       const left = U.dayDiff(G.date, G.cal.deadline);
-      mean = left <= 1 ? 4.5 : left <= 4 ? 1.8 : left <= 14 ? 0.45 : left <= 60 ? 0.09 : 0.02;
+      mean = left <= 1 ? 7 : left <= 4 ? 3 : left <= 14 ? 0.75 : left <= 60 ? 0.14 : 0.03;
     } else if (G.phase === 'fa') mean = U.dayDiff(G.cal.fa, G.date) <= 14 ? 0.55 : 0.12;
     else if (G.phase === 'draft') mean = 6;
+    // 연봉을 덜어 내는 거래는 시장이 열린 동안 꾸준히 나온다
+    if (Math.random() < (G.phase === 'fa' ? 0.4 : 0.05)) { const o = dump(G, p => within(p.signedDate, G.date, 60)); if (o) return [o]; }
     let n = Math.floor(mean) + (Math.random() < mean % 1 ? 1 : 0);
     const out = [];
     while (n-- > 0) { const o = aiTrade(G); if (o) out.push(o); }
@@ -123,13 +170,20 @@
   // ---------- 우리에게 오는 제안 ----------
   function offerToUser(G) {
     const user = G.userTid, me = side(G, user);
+    // 캡 여유나 큰 트레이드 예외가 있으면, 연봉을 덜려는 구단이 대가를 얹어 선수를 떠넘기려 한다
+    if ((me.cap - me.pay > me.cap * 0.03 || me.fx.tpe.some(e => e.a > me.cap * 0.03)) && Math.random() < 0.4) { const o = dump(G, () => false, [G.teams[user]]); if (o) return o; }
     const mine = me.ros.filter(p => p.ovr >= 71 && !(p.injury && p.injury.days > 30) && !within(p.signedDate, G.date, 45));
     if (!mine.length) return null;
     for (let tries = 0; tries < 5; tries++) {
       const target = U.pick(mine), T = side(G, U.pick(G.teams.filter(t => t.tid !== user)).tid);
       const r = bestFor(G, T, me, [target], [], { spread: 0.5 });
       // 우리가 크게 손해 보는 제안은 보내지 않는다
-      if (r && r.gain > -0.35 - r.lose * 0.12) return { a: T.tid, b: user, ap: r.ps.map(p => p.pid), bp: [target.pid], ak: r.ks.map(k => k.id), bk: [] };
+      if (!r || r.gain <= -0.35 - r.lose * 0.12) continue;
+      const o = { a: T.tid, b: user, ap: r.ps.map(p => p.pid), bp: [target.pid], ak: r.ks.map(k => k.id), bk: [] };
+      if (!AI.aiAccepts(G, o, T.tid).ok) continue;
+      // 현금을 얹어 오기도 한다
+      if (Math.random() < 0.45) { const d = AI.tradeDelta(G, o, T.tid); if (addCash(G, o, Math.max(0.1, d.gets - d.gives * 1.06 - 0.1)) && !AI.aiAccepts(G, o, T.tid).ok) delete o.ac; }
+      return o;
     }
     return null;
   }
@@ -144,11 +198,11 @@
   function bestFor(G, T, me, getP, getK, opt = {}) {
     const y = G.season, w = WANT[opt.want] || WANT.best, floor = OFF[G.phase] ? 0 : 12;
     void floor;
-    let gT = getP.reduce((s, p) => s + AI.value(G, p, T.tid), 0) + getK.reduce((s, k) => s + AI.pickValue(G, k, T.tid), 0);
+    let gT = getP.reduce((s, p) => s + AI.value(G, p, T.tid, { raw: true }), 0) + getK.reduce((s, k) => s + AI.pickValue(G, k, T.tid), 0);
     const tops = getP.map(p => AI.value(G, p, T.tid)).sort((a, b) => b - a), rest = tops.slice(1).reduce((s, x) => s + x, 0);
-    const lose = getP.reduce((s, p) => s + AI.value(G, p, me.tid), 0) + getK.reduce((s, k) => s + AI.pickValue(G, k, me.tid), 0);
+    const lose = getP.reduce((s, p) => s + AI.value(G, p, me.tid, { raw: true }), 0) + getK.reduce((s, k) => s + AI.pickValue(G, k, me.tid), 0);
     const inAmt = getP.reduce((s, p) => s + amt(p), 0);
-    const pool = T.ros.map(x => ({ x, g: AI.giveValue(G, x, T.tid), r: AI.value(G, x, me.tid) * w(x, y) * (opt.spread ? 1 : fitIn(me, x, getP)) }))
+    const pool = T.ros.map(x => ({ x, g: AI.giveValue(G, x, T.tid), r: times(AI.value(G, x, me.tid, { raw: true }), w(x, y) * (opt.spread ? 1 : fitIn(me, x, getP))) }))
       .filter(o => o.g * 1.06 < gT + 0.2).sort((a, b) => b.r - a.r).slice(0, 14);
     const by = new Map(pool.map(o => [o.x, o])), sets = pickSets(G, T.tid);
     const kT = new Map(), kM = new Map();
@@ -160,13 +214,14 @@
       if (ps.length > getP.length) r -= (r - top) * 0.25;
       for (const k of ks) { g += kT.get(k); r += kM.get(k); }
       const got = getP.length > ps.length ? gT - rest * 0.25 : gT;
-      if (got < g * 1.06 + 0.15) return;
-      let s = r + (opt.want === 'save' ? (inAmt - out) / T.cap * 14 : 0);
+      const tT = AI.taxCost(G, T.tid, T.pay, T.pay - out + inAmt), tM = AI.taxCost(G, me.tid, me.pay, me.pay - inAmt + out);
+      if (got - tT < g * 1.06 + 0.15) return;
+      let s = r - tM * 0.6 + (opt.want === 'save' ? (inAmt - out) / T.cap * 14 : 0);
       if (opt.spread) s *= 1 - Math.random() * opt.spread;
       if (s > bs) { bs = s; best = { ps, ks, out, score: s }; }
     });
     if (!best) return null;
-    const real = best.ps.reduce((s, p) => s + AI.value(G, p, me.tid), 0) + best.ks.reduce((s, k) => s + AI.pickValue(G, k, me.tid), 0);
+    const real = best.ps.reduce((s, p) => s + AI.value(G, p, me.tid, { raw: true }), 0) + best.ks.reduce((s, k) => s + AI.pickValue(G, k, me.tid), 0);
     return Object.assign(best, { gain: real - lose, lose, inAmt });
   }
   // 여러 구단에 제안 돌리기: 구단마다 가장 좋은 대답 하나씩, 좋은 순서로
@@ -184,5 +239,5 @@
     return out.sort((a, b) => b.score - a.score);
   }
 
-  HM.Deals = { aiTrade, marketDay, offerToUser, shop, packages };
+  HM.Deals = { aiTrade, dump, marketDay, offerToUser, shop, packages };
 })();

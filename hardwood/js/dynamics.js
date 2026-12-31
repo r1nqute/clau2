@@ -227,7 +227,7 @@
     const age = P.age(p, G.season), gap = P.potShown(p, G) - p.ovr;
     if (age <= 24 && gap >= 5) pros.push({ txt: `${age}세, 더 성장할 여지가 큽니다`, k: 'pot' });
     if (age >= 33) cons.push({ txt: `${age}세, 신체 능력이 떨어질 나이입니다`, k: 'age' });
-    if (p.contract && p.tid >= 0) {
+    if (p.contract && p.tid >= 0 && !p.contract.tw) {
       const cy = AI.capYear(G), mv = F.marketValue(p, cy, age), r = p.contract.amt / Math.max(1, mv);
       if (r <= 0.65 && p.ovr >= 72) pros.push({ txt: `연봉(${U.money(p.contract.amt)})이 시장 가치(${U.money(mv)})보다 낮습니다`, k: 'con' });
       if (r >= 1.45 && p.contract.amt > F.minSal(cy) * 2) cons.push({ txt: `연봉(${U.money(p.contract.amt)})이 시장 가치(${U.money(mv)})보다 높습니다`, k: 'con' });

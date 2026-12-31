@@ -26,7 +26,8 @@
       { ic: 'cap', t: '드래프트', subs: [['draft', '드래프트'], ['draft/lottery', '로터리'], ['draft/history', '지난 드래프트']], badge: 'draft' },
     ]],
     ['구단', [
-      { ic: 'club', t: '구단', subs: [['club', '구단 개요'], ['finance', '재정·계약'], ['club/history', '구단 역사']], badge: 'finance' },
+      { ic: 'club', t: '구단', subs: [['club', '구단 개요'], ['club/history', '구단 역사']] },
+      { ic: 'coin', t: '재정', subs: [['finance', '재정·계약'], ['finance/money', '자금·예산'], ['finance/league', '리그 재정'], ['finance/rules', '재정 규정']], badge: 'finance' },
       { ic: 'history', t: '기록실', subs: [['history', '시즌별 기록'], ['history/real', '실제 역사'], ['profile', '감독 프로필']] },
       { ic: 'gear', t: '저장·설정', subs: [['settings', '저장'], ['settings/auto', '자동 진행'], ['settings/game', '화면·게임']] },
     ]],
@@ -74,7 +75,9 @@
       <div id="sub"></div>
       <main id="main"></main>
       <div id="bottombar"></div>
+      <div id="sideb" data-act="menuClose"></div>
     </div>`;
+  A.menuClose = () => document.getElementById('side')?.classList.remove('open');
 
   // 틀의 내용만 갈아 끼운다(왼쪽 메뉴의 스크롤 위치가 남는다)
   App.drawFrame = () => {
@@ -107,10 +110,10 @@
     const sb = document.getElementById('sub');
     sb.innerHTML = (tabs.length ? `<nav class="stabs" aria-label="하위 화면">${tabs.map(x => `<a href="#/${x[0]}" class="${x[0] === cur ? 'on' : ''}">${esc(x[1])}${x[2] ? `<i>${x[2]}</i>` : ''}</a>`).join('')}</nav>` : '') + (h.acts ? `<div class="pacts">${h.acts}</div>` : '');
     sb.classList.toggle('empty', !tabs.length && !h.acts);
-    const on = sb.querySelector('.stabs .on'); if (on && on.offsetLeft + on.offsetWidth > sb.clientWidth) on.parentNode.scrollLeft = on.offsetLeft - 40;
+    const on = sb.querySelector('.stabs .on'), sc = on && on.parentNode; if (on && on.offsetLeft - sc.offsetLeft + on.offsetWidth > sc.clientWidth) sc.scrollLeft = on.offsetLeft - sc.offsetLeft - (sc.clientWidth - on.offsetWidth) / 2;
     // 휴대폰 아래 막대
-    const quick = [['home', 'home', '홈'], ['inbox', 'mail', '편지함'], ['squad', 'users', '선수단'], ['tactics', 'board', '전술']];
-    document.getElementById('bottombar').innerHTML = `<div class="quick">${quick.map(([k, ic, l]) => `<a href="#/${k}" class="${App.route.name === k ? 'on' : ''}">${I(ic)}<span>${l}</span>${k === 'inbox' ? badgeOf('inbox') : ''}</a>`).join('')}</div>${contHtml()}`;
+    const quick = [['home', 'home', '홈'], ['inbox', 'mail', '편지함'], ['squad', 'users', '선수단'], ['tactics', 'board', '전술']], me = App.route.name;
+    document.getElementById('bottombar').innerHTML = `<div class="quick">${quick.map(([k, ic, l]) => `<a href="#/${k}" class="${me === k ? 'on' : ''}">${I(ic)}<span>${l}</span>${k === 'inbox' ? badgeOf('inbox') : ''}</a>`).join('')}<button class="menu-b" data-act="menu">${I('menu')}<span>메뉴</span></button></div>${contHtml()}`;
   };
 
   // ---------- 안쪽 선택 단추(정규/플레이오프 등) ----------
@@ -147,10 +150,10 @@
     const box = document.getElementById('qres');
     if (box && !box.hidden && !e.target.closest('.qsearch')) { box.hidden = true; document.getElementById('top')?.classList.remove('searching'); }
   });
-  A.menu = () => document.getElementById('side')?.classList.toggle('open');
+  A.menu = () => { if (document.getElementById('side')?.classList.toggle('open')) App.layer(); };
   document.addEventListener('click', e => { // 열린 메뉴 바깥을 누르면 닫는다
     const s = document.getElementById('side');
-    if (s && s.classList.contains('open') && !e.target.closest('#side') && !e.target.closest('.menu-btn')) s.classList.remove('open');
+    if (s && s.classList.contains('open') && !e.target.closest('#side') && !e.target.closest('.menu-btn,.menu-b')) s.classList.remove('open');
   });
 
   // ---------- 단축키 ----------
@@ -196,7 +199,7 @@
       pcEl.style.top = (b.bottom + 6 + c.height > innerHeight ? Math.max(8, b.top - c.height - 6) : b.bottom + 6) + 'px';
     }, 380);
   });
-  document.addEventListener('scroll', () => { pcHide(); ctxHide(); }, { passive: true, capture: true });
+  document.addEventListener('scroll', e => { pcHide(); if (!(ctx && e.target.nodeType === 1 && ctx.contains(e.target)) && !App.phone()) ctxHide(); }, { passive: true, capture: true });
 
   // ---------- 선수 메뉴 ----------
   App.pmenu = p => {
@@ -217,11 +220,14 @@
     return it;
   };
   App.pmenuHtml = p => App.pmenu(p).map(([ic, l, at, cls]) => at.startsWith('href') ? `<a class="${cls || ''}" ${at}>${I(ic)}${l}</a>` : `<button class="${cls || ''}" ${at}>${I(ic)}${l}</button>`).join('');
-  let ctx = null;
-  function ctxHide() { if (ctx) ctx.hidden = true; }
+  let ctx = null, ctxb = null;
+  function ctxHide() { if (ctx) ctx.hidden = true; if (ctxb) ctxb.hidden = true; }
+  App.menuShown = () => !!(ctx && !ctx.hidden);
   App.openMenu = (p, x, y) => {
     pcHide();
-    if (!ctx || !ctx.isConnected) { ctx = document.createElement('div'); ctx.id = 'ctx'; document.body.appendChild(ctx); }
+    if (!ctx || !ctx.isConnected) { ctxb = document.createElement('div'); ctxb.id = 'ctxb'; ctxb.hidden = true; document.body.appendChild(ctxb); ctx = document.createElement('div'); ctx.id = 'ctx'; document.body.appendChild(ctx); }
+    // 휴대폰은 아래에서 올라오는 창에 요약과 할 일을 함께 담는다
+    if (App.phone()) { ctx.innerHTML = `${App.pcard(p)}<div class="cta">${App.pmenuHtml(p)}</div>`; ctx.hidden = false; ctxb.hidden = false; ctx.removeAttribute('style'); App.layer(); return; }
     ctx.innerHTML = `<div class="cth">${esc(p.name)}</div>${App.pmenuHtml(p)}`; ctx.hidden = false;
     const c = ctx.getBoundingClientRect();
     ctx.style.left = Math.max(8, Math.min(x, innerWidth - c.width - 8)) + 'px'; ctx.style.top = Math.max(8, Math.min(y, innerHeight - c.height - 8)) + 'px';

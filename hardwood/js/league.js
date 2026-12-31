@@ -255,24 +255,26 @@
     // 가장 최근 시즌은 실제 소식(이적·부상·무소속)을 얹는다. roster: 'latest'(기본) / 'open'(개막 당시)
     const now = d.now && d.now.season === Y ? d.now : null;
     const latest = !!now && opt.roster !== 'open';
+    const con = now && now.money ? now.money.con : {}; // 실제 계약표: 정식 계약이면 연봉 배열, 투웨이면 0
     if (now) G.rosterBase = latest ? 'latest' : 'open';
     const teamOf = ab => ab ? byAbbr[ab] || byFr[ab] : null;
     const minutesIn = {};
     // 15명을 고를 때의 순서: 그 시즌 출전 시간 + 앞뒤 시즌 출전 시간 일부 + 능력(부상으로 몇 경기만 뛴 주전이 빠지지 않게)
     const minsOf = z => z ? z[8] * z[10] / 10 : 0;
-    const keep = (p, list, s, extra = 0) => minsOf(s) + (s ? (s[9] || 0) * 5 : 0) + 0.35 * minsOf(list.find(x => x[0] === Y - 1)) + 0.2 * minsOf(list.find(x => x[0] === Y + 1)) + Math.max(0, p.ovr - 71) * 45 + extra;
+    const keep = (p, list, s, extra = 0) => minsOf(s) + (s ? (s[9] || 0) * 5 : 0) + 0.35 * minsOf(list.find(x => x[0] === Y - 1)) + 0.2 * minsOf(list.find(x => x[0] === Y + 1)) + Math.max(0, p.ovr - 71) * 45 + extra + (con[p.rid] ? (con[p.rid][1] ? 9000 : -600) : 0);
     // 이번 시즌 기록이 없는 선수: 팀에 있지만 못 뛰는 선수(부상 등), 나중에 계약한 선수, 무소속
     const addAbsent = (rid, prev) => {
-      const h = now.hold[rid], mv = now.moves[rid];
-      if (!h && mv === undefined && !(prev && prev[0] === Y - 1 && prev[19] <= 36 && prev[8] * prev[10] / 10 > 250)) return;
-      const team = teamOf(latest && mv !== undefined ? mv : h ? h[0] : '');
+      const h = now.hold[rid], mv = now.moves[rid], c = con[rid] && con[rid][1] ? con[rid][0] : '';
+      if (!h && mv === undefined && !c && !(prev && prev[0] === Y - 1 && prev[19] <= 36 && prev[8] * prev[10] / 10 > 250)) return;
+      const team = teamOf(latest && mv !== undefined ? mv : h ? h[0] : c);
       let p;
       if (prev) p = makeReal(G, rid, prev, team ? team.tid : -1);
       else { // 이번에 지명된 신인인데 아직 뛰지 못한 선수
         const bio = d.players[rid] || [rid], dr = bio[8] || [Y - 1, 2, 55, h[0]];
-        const c = pickCurve(dr[2]), body = h[3] || [];
-        p = genPlayer(G, { ovr: c.ovr, pa: c.pa, age: 20.5 + Math.random() * 1.5, name: bio[0], pos: body[0], college: bio[4] || '', tid: team ? team.tid : -1 });
+        const k = pickCurve(dr[2]), body = h[3] || [];
+        p = genPlayer(G, { ovr: k.ovr, pa: k.pa, age: 20.5 + Math.random() * 1.5, name: bio[0], pos: body[0], college: bio[4] || '', tid: team ? team.tid : -1 });
         if (body[1]) { p.hgt = body[1]; p.wgt = body[2]; }
+        if (h[4]) p.born = bornOf([0, h[4]]);
         p.rid = rid; p.draft = { year: dr[0], round: dr[1], pick: dr[2], abbr: dr[3] };
         G.ridMap[rid] = p.pid; G.players[p.pid] = p;
       }
@@ -307,12 +309,18 @@
     if (now) for (const rid of Object.keys(now.hold)) if (G.ridMap[rid] === undefined && !snapsOf(rid).length) addAbsent(rid, null);
 
     // 로스터 15명 제한: 실제 출전 시간이 적은 선수부터 자유계약으로
+    const cutReal = []; // 실제 계약이 있는데 15명에 들지 못한 선수: 팀이 남은 연봉을 문다
     for (const t of G.teams) {
       const ps = Object.values(G.players).filter(p => p.tid === t.tid).sort((a, b) => (minutesIn[b.pid] || 0) - (minutesIn[a.pid] || 0));
-      ps.slice(15).forEach(p => { p.tid = -1; });
+      ps.slice(15).forEach(p => { p.tid = -1; if (con[p.rid] && con[p.rid][1] && latest) cutReal.push([t.tid, p, con[p.rid]]); });
     }
     // 계약(무소속 선수는 계약이 없다)
     for (const p of Object.values(G.players)) { if (p.tid >= 0) initContract(G, p, Y); else p.contract = null; }
+    if (now && now.money) {
+      realMoney(G, now, latest);
+      for (const [tid, p, [, sal, o]] of cutReal) { const n = o && o.includes('T') ? Math.max(1, o.indexOf('T')) : sal.length; G.dead.push({ tid, pid: p.pid, name: p.name, amt: sal[0], y0: Y, sal: sal.slice(0, n), exp: Y + n - 1, mode: 'waive' }); p.lastTid = tid; }
+    } else spreadPay(G, Y);
+    for (const t of G.teams) t.cash = Math.round(F.cap(Y) * (0.06 + 0.2 * t.pop) / 10) * 10; // 구단이 쌓아 둔 자금
     // 드래프트 지명권(4년치)
     for (const t of G.teams) for (let y = Y; y < Y + 4; y++) addPicks(G, t, y);
     // 최신 시즌: 이미 거래된 지명권의 지금 주인
@@ -336,17 +344,64 @@
     }
   }
 
+  // 자료 기준 시즌의 실제 계약(연봉은 해마다 다르고 옵션이 있다). 표에 없으면 null
+  function realContract(p, y) {
+    const n = D().now, c = p.rid && n && n.season === y && n.money ? n.money.con[p.rid] : null;
+    if (!c) return null;
+    if (!c[1]) return { amt: Math.round(F.minSal(y, 0) / 2), exp: y, tw: 1 }; // 투웨이: 신인 최저의 절반
+    const dr = p.draft, sal = c[1].slice(), k = { amt: sal[0], exp: y + sal.length - 1, y0: y, sal };
+    if (c[2]) k.o = c[2];
+    if (dr && dr.round === 1 && y - dr.year <= 4 && sal.length <= 4) k.rookie = true;
+    return k;
+  }
+  // 자료 기준 시즌의 잔여 연봉, 트레이드 예외, 이미 쓴 미드레벨, 오간 현금, 하드캡
+  function realMoney(G, now, latest) {
+    const M = now.money, Y = now.season, at = ab => G.teams.find(t => t.abbr === ab), open = U.addDays(`${Y - 1}-10-20`, 366);
+    for (const [ab, list] of Object.entries(M.dead)) for (const [rid, name, sal] of list) {
+      const t = at(ab), pid = G.ridMap[rid]; if (!t || pid !== undefined && G.players[pid].tid === t.tid) continue;
+      G.dead.push({ tid: t.tid, pid, name, amt: sal[0], y0: Y, sal: sal.slice(), exp: Y + sal.length - 1, mode: 'waive', off: 1 });
+    }
+    for (const t of G.teams) {
+      const [k, used] = M.mle[t.abbr] || ['nt', 0], cash = M.cash[t.abbr] || [0, 0], x = { y: Y, nt: 0, tp: 0, room: 0, bae: M.bae.used[t.abbr] || 0, under: k === 'room', sent: cash[0], recv: cash[1], hard: M.hard[1].includes(t.abbr) ? 1 : M.hard[2].includes(t.abbr) ? 2 : 0 };
+      x[k] = used; t.exc = x;
+      t.tpe = (M.tpe[t.abbr] || []).filter(e => latest || e[1] <= open).map(e => ({ a: e[0], u: e[1], n: e[2] }));
+      t.baeY = x.bae ? Y : M.bae.last.includes(t.abbr) ? Y - 1 : undefined;
+      t.taxY = M.rep.includes(t.abbr) ? [Y - 3, Y - 2, Y - 1] : [];
+    }
+  }
+
+  // 몸값으로 만든 계약은 강팀·약팀의 연봉 총액 차이가 실제보다 커지므로, 팀마다 리그 평균 쪽으로 당긴다
+  function spreadPay(G, y) {
+    const c = F.cap(y), r = G.teams.map(t => F.payroll(G, t.tid, y) / c), avg = U.avg(r);
+    G.teams.forEach((t, i) => {
+      const ps = Object.values(G.players).filter(p => p.tid === t.tid && p.contract && !p.contract.rookie && p.contract.amt > F.minSal(y, p.yearsPro) * 1.3), sum = U.sum(ps.map(p => p.contract.amt)) / c;
+      if (!sum) return;
+      const k = U.clamp(1 + (avg - r[i]) * 0.42 / sum, 0.6, 1.6);
+      for (const p of ps) {
+        const q = p.contract, m = U.clamp(k, F.minSal(y, p.yearsPro) / q.amt, Math.max(1, F.maxSal(y, p.yearsPro) * 1.05 / q.amt)), f = v => Math.round(v * m / 10) * 10;
+        q.amt = f(q.amt); if (q.sal) q.sal = q.sal.map(f);
+      }
+    });
+  }
+
   function initContract(G, p, y) {
     if (p.tid === -2) return;
-    const age = P.age(p, y);
-    const dr = p.draft;
-    if (dr && dr.round === 1 && dr.year >= 1984 && y - dr.year <= 3 && y - dr.year >= 0) {
-      p.contract = { amt: Math.round(F.rookieScale(dr.pick, y) * (1 + 0.06 * (y - dr.year - 1))), exp: dr.year + 4, rookie: true };
-      return;
+    const real = realContract(p, y);
+    if (real) { p.contract = real; return; }
+    if (p.rid && D().now && D().now.season === y && D().now.money && G.startYear === y) { p.contract = { amt: F.minSal(y, p.yearsPro), exp: y }; return; }
+    const age = P.age(p, y), dr = p.draft, n = dr ? y - dr.year : -1;
+    if (dr && dr.round === 1 && n >= 1 && dr.pick <= 30) {
+      const c = F.rookieDeal(dr.pick, dr.year + 1);
+      if (c.exp >= y) { p.contract = F.sync(c, y); return; }
+    }
+    if (dr && dr.round === 2 && n >= 1) {
+      const c = F.secondDeal(dr.pick, dr.year + 1);
+      if (c.exp >= y && p.ovr < 76) { p.contract = F.sync(c, y); return; }
     }
     const mv = F.marketValue(p, y, age);
     const yrs = age <= 24 ? U.randInt(1, 4) : age <= 30 ? U.randInt(1, 5) : age <= 33 ? U.randInt(1, 3) : U.randInt(1, 2);
-    p.contract = { amt: Math.max(F.minSal(y), Math.round(mv * (0.7 + Math.random() * 0.5) / 10) * 10), exp: y + yrs - 1 };
+    const amt = Math.max(F.minSal(y, p.yearsPro), Math.round(mv * (0.7 + Math.random() * 0.5) / 10) * 10);
+    p.contract = F.makeContract(y, amt, yrs, Math.min(0.08, F.raise(y, false)));
   }
 
   // ---------- 조회 ----------

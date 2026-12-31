@@ -16,7 +16,9 @@
   App.textOn = c1 => lum(c1) > 0.33 ? '#111111' : '#ffffff';
   App.tstyle = t => `--c1:${t.colors[0]};--c2:${t.colors[1]};--ct:${App.textOn(t.colors[0])}`;
   App.tchip = (t, txt) => t ? `<span class="tchip" style="${App.tstyle(t)}">${esc(txt || t.abbr)}</span>` : '';
-  App.tlink = t => t ? `<a class="lnk" href="#/team/${t.tid}">${esc(t.ko)}</a>` : '-';
+  // 구단 이름: 폰에서는 연고지를 빼고 별칭만(셀틱스, 워리어스)
+  App.tko = t => { const i = t.ko.lastIndexOf(' '); return i > 0 ? `<span class="hide-m">${esc(t.ko.slice(0, i + 1))}</span>${esc(t.ko.slice(i + 1))}` : esc(t.ko); };
+  App.tlink = t => t ? `<a class="lnk" href="#/team/${t.tid}">${App.tko(t)}</a>` : '-';
   App.tname = tid => tid >= 0 ? App.G.teams[tid].ko : tid === -1 ? '자유계약' : tid === -2 ? '드래프트 후보' : '은퇴';
   App.plink = (p, txt) => p ? `<a class="lnk nm" data-pid="${p.pid}" href="#/player/${p.pid}">${esc(txt || p.name)}</a>` : '-';
   App.ovrCls = v => v >= 90 ? 'o5' : v >= 82 ? 'o4' : v >= 75 ? 'o3' : v >= 68 ? 'o2' : 'o1';
@@ -31,7 +33,6 @@
     return m >= 75 ? '<span class="pill good">사기 높음</span>' : m < 35 ? '<span class="pill bad">사기 낮음</span>' : '';
   };
   App.moraleTxt = m => m >= 80 ? '매우 좋음' : m >= 65 ? '좋음' : m >= 45 ? '보통' : m >= 30 ? '나쁨' : '매우 나쁨';
-  App.contractTxt = p => p.contract ? `${U.money(p.contract.amt)} · ${U.seasonLabel(p.contract.exp)}까지` : '-';
   App.phaseTxt = ph => ({ preseason: '프리시즌', regular: '정규시즌', playin: '플레이인', playoffs: '플레이오프', draft: '드래프트', resign: '재계약 기간', fa: '자유계약 시장' }[ph] || ph);
   App.recTxt = (tid, y) => { const r = L.rec(App.G, tid, y); return `${r.w}승 ${r.l}패`; };
   App.line = (p, po = 0, y) => Season.seasonLine(p, y ?? App.G.season, po);
@@ -59,6 +60,8 @@
   // cols: [{k, label, cls, f(row)->html, v(row)->정렬값, title}]
   App.table = (id, cols, rows, opt = {}) => {
     const st = App.ui.sorts[id] || opt.sort || null;
+    // 휴대폰에서는 정렬한 칸을 이름 바로 옆으로 옮겨 밀지 않고도 보이게 한다
+    if (st && opt.stick && App.phone()) { const i = cols.findIndex(c => c.k === st.k), at = opt.lead || 1; if (i > at) cols = [...cols.slice(0, at), cols[i], ...cols.slice(at, i), ...cols.slice(i + 1)]; }
     let list = rows.slice();
     if (st) {
       const c = cols.find(x => x.k === st.k);
@@ -87,7 +90,7 @@
     m.innerHTML = `<div class="box ${opt.wide ? 'wide' : ''}" role="dialog" aria-modal="true" tabindex="-1"><div class="mh"><b>${title}</b><button class="x" data-act="closeModal" aria-label="닫기">${HM.Icon('close')}</button></div><div class="mb">${body}</div>${foot ? `<div class="mf">${foot}</div>` : ''}</div>`;
     m.classList.add('on');
     App.modalOpen = true;
-    HM.Charts.mount(m);
+    HM.Charts.mount(m); App.polish(m); App.layer();
     const f = m.querySelector('.mf .btn.pri') || m.firstChild; if (f && f.focus) f.focus({ preventScroll: true });
   };
   // 창이 답 없이 닫히면(✕·바깥 누르기·Esc) 기다리던 쪽에 '취소'를 돌려준다
@@ -147,12 +150,13 @@
     try { html = fn(...App.route.params); } catch (e) { console.error(e); html = `<div class="card"><h2>화면을 그리지 못했습니다</h2><pre class="small">${esc(e.stack || e)}</pre></div>`; }
     if (!document.getElementById('app')) root.innerHTML = App.skeleton();
     App.drawFrame();
-    const main = document.getElementById('main');
+    const main = document.getElementById('main'), restore = App.keepScroll ? App.keepPos(main) : null;
     main.className = 'r-' + App.route.name;
     main.innerHTML = html;
     const af = App.afters[App.route.name]; if (af) af(...App.route.params);
     HM.Charts.mount(main);
-    if (App.keepScroll) window.scrollTo(0, scroll); else window.scrollTo(0, 0);
+    if (restore) restore(); App.polish(main);
+    if (App.keepScroll) window.scrollTo(0, scroll); else { window.scrollTo(0, 0); App.untuck(); }
     if (focus) { const el = document.querySelector(focus); if (el) el.focus({ preventScroll: true }); }
     App.keepScroll = false;
   };
@@ -194,8 +198,10 @@
     if (App.live && App.route.name !== 'live' && App.live.timer) App.pauseLive && App.pauseLive();
     App.render();
   }
+  App.goState = h => { H.nav = false; routeTo(App.G ? h || '#/home' : '#/title'); };
   App.go = h => {
-    if (!App.useHash) return routeTo(h);
+    if (!App.useHash) { routeTo(h); App.leftLayer(); try { history.pushState({ hw: h }, ''); } catch (e) { /* 막힌 틀 */ } return; }
+    App.leftLayer();
     if (location.hash === h) { H.nav = false; App.render(); } else location.hash = h;
   };
   window.addEventListener('hashchange', () => { if (App.useHash) routeTo(location.hash); });
@@ -215,6 +221,7 @@
       const [id, k] = th.dataset.sort.split('|');
       const cur = App.ui.sorts[id];
       App.ui.sorts[id] = { k, dir: cur && cur.k === k ? -cur.dir : -1 };
+      if (App.phone()) App._sorted = id;
       App.rerender();
       return;
     }

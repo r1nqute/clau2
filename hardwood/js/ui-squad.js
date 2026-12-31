@@ -84,14 +84,15 @@
         { k: 'rat', label: '평점', cls: 'r', v: per(l => l.rat), f: p => { const v = per(l => l.rat)(p); return v === null ? '<span class="faint">-</span>' : `<span class="av ${App.ratCls(v)}">${v.toFixed(2)}</span>`; } },
       ]);
     } else if (tab === 'con') {
-      const left = p => p.contract ? p.contract.amt * Math.max(0, p.contract.exp - cy + 1) : 0, mv = p => F.marketValue(p, cy, P.age(p, cy));
+      const left = p => p.contract ? F.totalOf(p.contract, cy) : 0, mv = p => F.marketValue(p, cy, P.age(p, cy));
       cols = lead.concat([c.ovr,
-        { k: 'amt', label: '연봉', cls: 'r', v: p => p.contract?.amt || 0, f: p => U.money(p.contract?.amt) },
+        { k: 'amt', label: U.seasonLabel(cy), cls: 'r', title: '이번 캡 연도의 연봉', v: p => App.salOf(p), f: p => App.salTxt(p) },
+        { k: 'nx', label: U.seasonLabel(cy + 1), cls: 'r', title: '다음 해 연봉', v: p => F.salAt(p.contract, cy + 1), f: p => { const v = F.salAt(p.contract, cy + 1); return v ? `${App.optMark(p.contract, cy + 1)}${U.money(v)}` : '<span class="faint">-</span>'; } },
         { k: 'exp', label: '계약 만료', cls: 'r', v: p => p.contract?.exp || 0, f: p => p.contract ? `${p.contract.exp <= G.season ? '<span class="pill warn">올해</span> ' : ''}${U.seasonLabel(p.contract.exp)}` : '-' },
         { k: 'left', label: '남은 총액', cls: 'r', v: left, f: p => U.money(left(p)) },
         { k: 'val', label: '시장 가치', cls: 'r', v: mv, f: p => U.money(mv(p)) },
-        { k: 'gap', label: '가치 대비', cls: 'r', title: '시장 가치에서 연봉을 뺀 값. 클수록 싸게 쓰는 계약', v: p => mv(p) - (p.contract?.amt || 0), f: p => { const d = mv(p) - (p.contract?.amt || 0); return `<span class="${d >= 0 ? 'goodtx' : 'badtx'}">${d >= 0 ? '+' : '-'}${U.money(Math.abs(d))}</span>`; } },
-        { k: 'typ', label: '종류', cls: 'c', nosort: true, f: p => p.contract?.rookie ? '<span class="pill">신인</span>' : '' },
+        { k: 'gap', label: '가치 대비', cls: 'r', title: '시장 가치에서 연봉을 뺀 값. 클수록 싸게 쓰는 계약', v: p => mv(p) - App.salOf(p), f: p => { const d = mv(p) - App.salOf(p); return `<span class="${d >= 0 ? 'goodtx' : 'badtx'}">${d >= 0 ? '+' : '-'}${U.money(Math.abs(d))}</span>`; } },
+        { k: 'typ', label: '종류', cls: 'c', nosort: true, f: p => { const k = App.contractKind(p); return k ? `<span class="pill">${k}</span>` : ''; } },
         c.mor]);
     } else if (tab === 'cond') {
       cols = lead.concat([c.ovr, c.mor,
@@ -107,7 +108,7 @@
         pg('min', '분', l => l.min), pg('pts', '득점', l => l.pts), pg('reb', '리바', l => l.orb + l.drb), pg('ast', '어시', l => l.ast),
         { k: 'rat', label: '평점', cls: 'r', v: per(l => l.rat), f: p => { const v = per(l => l.rat)(p); return v === null ? '<span class="faint">-</span>' : `<span class="av ${App.ratCls(v)}">${v.toFixed(2)}</span>`; } },
         c.form,
-        { k: 'amt', label: '연봉', cls: 'r', v: p => p.contract?.amt || 0, f: p => U.money(p.contract?.amt) }]);
+        { k: 'amt', label: '연봉', cls: 'r', v: p => App.salOf(p), f: p => App.salTxt(p) }]);
     }
     cols.push(c.menu);
     return App.table(id, cols, players, { sort: opt.sort || { k: tab === 'con' ? 'amt' : tab === 'stats' ? 'pts' : 'ovr', dir: -1 }, rowCls: opt.rowCls, limit: opt.limit, stick: true });
@@ -123,8 +124,8 @@
   S.squad = () => {
     const G = G_(), tab = App.ui.tabs.squad || 'ov', po = App.ui.tabs.squadPo === '1' ? 1 : 0, pf = App.ui.tabs.squadPos || 'all';
     const all = L.roster(G, G.userTid), ps = all.filter(p => posHit(p, pf)), cy = AI.capYear(G), pay = F.payroll(G, G.userTid, cy);
-    const rot = ranked(G, G.userTid).slice(0, 9), room = F.cap(cy) - pay;
-    App.head({ sub: `${all.length}/15명 · 연봉 ${U.money(pay)} · ${room >= 0 ? `캡 여유 ${U.money(room)}` : `캡 초과 ${U.money(-room)}`}`, acts: `<a class="btn sm" href="#/tactics">${I('board')}주전 라인업</a><a class="btn sm hide-m" href="#/scout">${I('scout')}선수 찾기</a>` });
+    const rot = ranked(G, G.userTid).slice(0, 9), left = F.budget(G).pay - pay;
+    App.head({ sub: `${all.length}/15명 · 연봉 ${App.moneyL(pay)} · ${left >= 0 ? `남은 예산 ${U.money(left)}` : `예산 ${U.money(-left)} 초과`}`, acts: `<a class="btn sm" href="#/tactics">${I('board')}주전 라인업</a><a class="btn sm hide-m" href="#/scout">${I('scout')}선수 찾기</a>` });
     const kp = [['로테이션 평균', Math.round(U.avg(rot.map(p => p.ovr))), '상위 9명 능력'], ['평균 나이', U.avg(all.map(p => App.age(p))).toFixed(1), `최고 ${Math.max(...all.map(p => App.age(p)))}세 · 최저 ${Math.min(...all.map(p => App.age(p)))}세`], ['평균 키', Math.round(U.avg(rot.map(p => p.hgt))) + 'cm', '상위 9명'], ['계약 만료', all.filter(p => p.contract && p.contract.exp <= G.season).length + '명', '이번 시즌 뒤'], ['부상', all.filter(p => p.injury).length + '명', all.filter(p => p.injury).slice(0, 2).map(p => HM.Sim.shortName(p.name)).join(', ') || '모두 건강']];
     return `<div class="fbar">${App.seg('squad', App.VIEWS, tab)}${App.seg('squadPos', App.POSF, pf)}${tab === 'stats' ? App.seg('squadPo', [['0', '정규시즌'], ['1', '플레이오프']], po) : ''}</div>
       <section class="card tight">${App.rosterTable('squad-' + tab, ps, { tab, po, own: true })}</section>
@@ -165,11 +166,12 @@
     const chip = p => `<div class="hp"><div>${App.plink(p)} ${App.moraleIcon(p)}</div><span class="small muted">${Dyn.personality(p).ko} · 리더십 ${R.disp(p.a.ldr)}</span></div>`;
     const rows = list.map(p => {
       const m = Dyn.moraleOf(G, p, list), w = Dyn.talkWait(G, p.pid);
-      return `<tr data-pid="${p.pid}"><td>${App.plink(p)}</td><td class="c">${App.statusPill(p, list)}</td><td class="c">${App.moraleIcon(p)}</td><td style="min-width:80px"><div class="bar"><i style="width:${Math.round(m.m)}%;background:${m.m >= 65 ? 'var(--good)' : m.m >= 42 ? 'var(--warn)' : 'var(--bad)'}"></i></div></td><td class="wrap small">${m.items.map(x => `<span class="${x.d > 0.4 ? 'goodtx' : x.d < -0.4 ? 'badtx' : 'muted'}">${x.d > 0.4 ? '▲' : x.d < -0.4 ? '▼' : '·'} ${esc(x.txt)}</span>`).join('<br>')}</td><td class="r">${w ? `<span class="faint small">${w}일 뒤</span>` : `<button class="btn sm" data-act="talkOpen" data-pid="${p.pid}">면담</button>`}</td></tr>`;
+      const why = m.items.map(x => `<span class="${x.d > 0.4 ? 'goodtx' : x.d < -0.4 ? 'badtx' : 'muted'}">${x.d > 0.4 ? '▲' : x.d < -0.4 ? '▼' : '·'} ${esc(x.txt)}</span>`).join('<br>');
+      return `<tr data-pid="${p.pid}"><td class="two">${App.plink(p)}<div class="show-m small">${why}</div></td><td class="c">${App.statusPill(p, list)}</td><td class="c">${App.moraleIcon(p)}</td><td class="hide-m" style="min-width:80px"><div class="bar"><i style="width:${Math.round(m.m)}%;background:${m.m >= 65 ? 'var(--good)' : m.m >= 42 ? 'var(--warn)' : 'var(--bad)'}"></i></div></td><td class="wrap small hide-m">${why}</td><td class="r">${w ? `<span class="faint small">${w}일 뒤</span>` : `<button class="btn sm" data-act="talkOpen" data-pid="${p.pid}">면담</button>`}</td></tr>`;
     }).join('');
     return `<div class="kpis" style="margin-bottom:10px">${meter('팀 사기', T.avg, `좋음 이상 ${T.happy.length}명 · 불만 ${T.unhappy.length}명`)}${meter('결속력', T.cohesion, '사기·함께한 시간·리더·성적')}${meter('라커룸 리더십', T.lead, T.leaders.map(p => HM.Sim.shortName(p.name)).join(', '))}${meter('함께한 시간', T.stay, '두 시즌 넘게 있은 선수 비율')}</div>
       <div class="cols"><div class="stack">
-        ${App.panel('선수별 사기와 이유', `<div class="tw"><table class="t"><thead><tr><th>선수</th><th class="c">위상</th><th class="c">사기</th><th></th><th>이유</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`, { cls: 'tight', ic: 'mood' })}
+        ${App.panel('선수별 사기와 이유', `<div class="tw"><table class="t"><thead><tr><th>선수</th><th class="c">위상</th><th class="c">사기</th><th class="hide-m"></th><th class="hide-m">이유</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`, { cls: 'tight', ic: 'mood' })}
       </div><div class="stack">
         ${App.panel('팀 미팅', `<p class="small muted">2주에 한 번 열 수 있습니다. 지금 팀 상황에 맞는 말을 고르세요.</p><div class="stack" style="gap:6px">${Dyn.TEAM_TALK.map(([k, l, d]) => `<button class="opt" data-act="teamTalk" data-k="${k}" ${wait ? 'disabled' : ''}><b>${l}</b><span class="small muted">${d}</span></button>`).join('')}</div>${wait ? `<div class="note" style="margin-top:8px">다음 미팅은 ${wait}일 뒤에 열 수 있습니다.</div>` : ''}`, { ic: 'whistle' })}
         ${App.panel('라커룸 서열', `<div class="hier"><div class="tier t1"><h3>팀 리더</h3>${T.leaders.map(chip).join('')}</div><div class="tier t2"><h3>영향력 있는 선수</h3>${T.voices.map(chip).join('')}</div><div class="tier t3"><h3>그 밖의 선수</h3><div class="small">${T.rest.map(p => App.plink(p)).join(', ') || '없음'}</div></div></div>`, { ic: 'ladder' })}
@@ -203,8 +205,8 @@
     const active = ps.filter(p => !(p.injury && p.injury.days > 0)).map(p => ({ p, x: App.load(p) })).sort((a, b) => b.x.min - a.x.min);
     const news = G.inbox.filter(m => m.type === 'injury').slice(0, 10);
     return `<div class="cols"><div class="stack">
-      ${App.panel('부상 선수', inj.length ? `<div class="tw"><table class="t"><thead><tr><th>선수</th><th class="c">위상</th><th class="c">능력</th><th>부상</th><th class="r">남은 기간</th><th class="r">복귀 예정</th><th class="r">놓칠 경기</th></tr></thead><tbody>${inj.map(p => `<tr data-pid="${p.pid}"><td>${App.plink(p)}</td><td class="c">${App.statusPill(p, ps)}</td><td class="c">${App.ovr(p.ovr)}</td><td>${esc(p.injury.type)}</td><td class="r">${p.injury.days}일</td><td class="r">${U.fmtDateShort(U.addDays(G.date, p.injury.days))}</td><td class="r">${miss(p) || '-'}</td></tr>`).join('')}</tbody></table></div>` : App.empty('다친 선수가 없습니다'), { ic: 'medic', cls: inj.length ? 'tight' : '' })}
-      ${App.panel('출전 부하', `<div class="tw"><table class="t"><thead><tr><th>선수</th><th class="r">나이</th><th class="c">지구력</th><th class="r">최근 7일</th><th class="r">경기</th><th style="min-width:120px"></th><th class="c">부상 위험</th></tr></thead><tbody>${active.map(({ p, x }) => `<tr data-pid="${p.pid}"><td>${App.plink(p)}</td><td class="r">${App.age(p)}</td><td class="c">${App.attrCell(p, 'sta')}</td><td class="r">${Math.round(x.min)}분</td><td class="r">${x.n}</td><td><div class="bar"><i style="width:${Math.min(100, x.min / 180 * 100).toFixed(0)}%;background:var(--s1)"></i></div></td><td class="c">${App.riskPill(p)}</td></tr>`).join('')}</tbody></table></div>`, { cls: 'tight', ic: 'clock', r: '최근 7일 출전 시간' })}
+      ${App.panel('부상 선수', inj.length ? `<div class="tw"><table class="t"><thead><tr><th>선수</th><th class="c hide-m">위상</th><th class="c">능력</th><th class="hide-m">부상</th><th class="r">남은 기간</th><th class="r">복귀<span class="hide-m"> 예정</span></th><th class="r"><span class="hide-m">놓칠 </span>경기</th></tr></thead><tbody>${inj.map(p => `<tr data-pid="${p.pid}"><td class="two">${App.plink(p)}<div class="show-m small muted">${esc(p.injury.type)}</div></td><td class="c hide-m">${App.statusPill(p, ps)}</td><td class="c">${App.ovr(p.ovr)}</td><td class="hide-m">${esc(p.injury.type)}</td><td class="r">${p.injury.days}일</td><td class="r">${U.fmtDateShort(U.addDays(G.date, p.injury.days))}</td><td class="r">${miss(p) || '-'}</td></tr>`).join('')}</tbody></table></div>` : App.empty('다친 선수가 없습니다'), { ic: 'medic', cls: inj.length ? 'tight' : '' })}
+      ${App.panel('출전 부하', `<div class="tw"><table class="t"><thead><tr><th>선수</th><th class="r hide-m">나이</th><th class="c hide-m">지구력</th><th class="r">최근 7일</th><th class="r hide-m">경기</th><th class="wbar"></th><th class="c">부상 위험</th></tr></thead><tbody>${active.map(({ p, x }) => `<tr data-pid="${p.pid}"><td class="two">${App.plink(p)}<div class="show-m small muted">${App.age(p)}세 · 지구력 ${R.disp(p.a.sta)} · ${x.n}경기</div></td><td class="r hide-m">${App.age(p)}</td><td class="c hide-m">${App.attrCell(p, 'sta')}</td><td class="r">${Math.round(x.min)}분</td><td class="r hide-m">${x.n}</td><td><div class="bar"><i style="width:${Math.min(100, x.min / 180 * 100).toFixed(0)}%;background:var(--s1)"></i></div></td><td class="c">${App.riskPill(p)}</td></tr>`).join('')}</tbody></table></div>`, { cls: 'tight', ic: 'clock', r: '최근 7일 출전 시간' })}
     </div><div class="stack">
       ${App.panel('의무팀 소식', news.length ? `<div class="todo">${news.map(m => `<a href="#/inbox/${m.id}">${I('medic')}<span>${esc(App.plainTitle(m.title))}<br><span class="small muted">${U.fmtDate(m.date)}</span></span></a>`).join('')}</div>` : App.empty('소식이 없습니다'), { ic: 'mail' })}
       <div class="note">부상 위험이 높은 선수는 <a class="lnk" href="#/tactics/rotation">로테이션</a>에서 출전 시간을 줄여 주세요. 최근에 많이 뛰었을수록, 32세를 넘길수록 잘 다칩니다. 가벼운 부상 알림은 <a class="lnk" href="#/settings/auto">설정</a>에서 끌 수 있습니다.</div>
@@ -217,29 +219,35 @@
     App.head({ sub: '재능(잠재력)에 따라 스스로 자랍니다' });
     const gain = p => p.ovr - (p.ovrStart ?? p.ovr), look = p => { const a = App.age(p), g = P.potShown(p, G) - p.ovr; return a <= 23 && g >= 8 ? ['크게 성장할 나이', 'good'] : a <= 26 && g >= 4 ? ['더 자랄 여지', 'good'] : a <= 31 ? ['전성기', ''] : a <= 33 ? ['내리막 시작', 'warn'] : ['노쇠', 'bad']; };
     const chips = p => { const d = Dyn.delta(p), e = Object.entries(d).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 5); return e.map(([k, v]) => `<span class="pill ${v > 0 ? 'good' : 'bad'}">${R.LABEL[k]} ${v > 0 ? '+' : ''}${v}</span>`).join(' ') || '<span class="faint small">변화 없음</span>'; };
-    const rows = ps.slice().sort((a, b) => gain(b) - gain(a)).map(p => { const lk = look(p), m = (p.ovrM || []).map(x => x[1]).concat([p.ovr]); return `<tr data-pid="${p.pid}"><td>${App.plink(p)}</td><td class="r">${App.age(p)}</td><td class="c">${App.ovr(p.ovr)}</td><td class="r"><b class="${gain(p) >= 0.3 ? 'goodtx' : gain(p) <= -0.3 ? 'badtx' : 'muted'}">${gain(p) > 0 ? '+' : ''}${gain(p).toFixed(1)}</b></td><td>${Ch.spark(m, { w: 84 })}</td><td class="c">${App.stars(P.potShown(p, G))}</td><td><span class="pill ${lk[1]}">${lk[0]}</span></td><td>${chips(p)}</td></tr>`; }).join('');
+    const rows = ps.slice().sort((a, b) => gain(b) - gain(a)).map(p => { const lk = look(p), m = (p.ovrM || []).map(x => x[1]).concat([p.ovr]); return `<tr data-pid="${p.pid}"><td class="two">${App.plink(p)}<div class="show-m small"><span class="${{ good: 'goodtx', warn: 'warntx', bad: 'badtx' }[lk[1]] || 'muted'}">${lk[0]}</span></div></td><td class="r">${App.age(p)}</td><td class="c">${App.ovr(p.ovr)}</td><td class="r"><b class="${gain(p) >= 0.3 ? 'goodtx' : gain(p) <= -0.3 ? 'badtx' : 'muted'}">${gain(p) > 0 ? '+' : ''}${gain(p).toFixed(1)}</b></td><td class="spk">${Ch.spark(m, { w: App.phone() ? 58 : 84 })}</td><td class="c">${App.stars(P.potShown(p, G))}</td><td class="hide-m"><span class="pill ${lk[1]}">${lk[0]}</span></td><td class="hide-m">${chips(p)}</td></tr>`; }).join('');
     const sc = Ch.box('scatter', { points: ps.map(p => ({ x: App.age(p), y: p.ovr, label: HM.Sim.shortName(p.name), name: p.name, me: true, href: `#/player/${p.pid}`, tip: [['', '잠재력', String(P.potShown(p, G))]] })), xl: '나이', yl: '능력', refX: 27, corners: ['젊고 강함', '지금이 전성기', '육성 중', ''] }, { h: 320, label: '나이와 능력 분포' });
-    return App.panel('이번 시즌 성장', `<div class="tw"><table class="t"><thead><tr><th>선수</th><th class="r">나이</th><th class="c">능력</th><th class="r">시즌 변화</th><th>월별 흐름</th><th class="c">잠재력</th><th>전망</th><th>지난 시즌 끝과 비교한 능력치</th></tr></thead><tbody>${rows}</tbody></table></div>`, { cls: 'tight', ic: 'up' })
+    return App.panel('이번 시즌 성장', `<div class="tw"><table class="t"><thead><tr><th>선수</th><th class="r">나이</th><th class="c">능력</th><th class="r"><span class="hide-m">시즌 </span>변화</th><th>월별<span class="hide-m"> 흐름</span></th><th class="c">잠재력</th><th class="hide-m">전망</th><th class="hide-m">지난 시즌 끝과 비교한 능력치</th></tr></thead><tbody>${rows}</tbody></table></div>`, { cls: 'tight', ic: 'up' })
       + `<div style="margin-top:10px">${App.panel('나이와 능력', sc, { ic: 'chart', r: '점선: 27세' })}</div>`;
   };
 
   // ---------- 방출 ----------
   A.release = el => {
-    const G = G_(), p = G.players[+el.dataset.pid], cy = AI.capYear(G);
-    const opts = AI.releaseOptions(G, p), room = AI.capRoom(G, G.userTid), amt = p.contract ? p.contract.amt : 0;
-    const rows = opts.map((o, i) => `<label class="opt"><input type="radio" name="relmode" value="${o.mode}" ${i === (opts.length > 1 ? 1 : 0) ? 'checked' : ''}><span><b>${o.label}</b>
-      <span class="small muted">${o.desc || ''}${o.yrs ? `<br>${U.seasonLabel(cy)} 캡에 남는 돈 <b>${U.money(o.now)}</b> · 총 ${U.money(o.total)} · ${o.yrs}년 · 방출 뒤 캡 여유 <b>${U.money(room + amt - o.now)}</b>` : ''}</span></span></label>`).join('');
-    App.modal(`선수 방출: ${esc(p.name)}`, `<div class="small muted" style="margin-bottom:8px">지금 연봉 ${U.money(amt)}${p.contract ? ` · ${U.seasonLabel(p.contract.exp)}까지` : ''} · 지금 캡 여유 ${U.money(room)}</div><div class="grid">${rows}</div>
-      <p class="small muted" style="margin-top:8px">실제 NBA처럼 방출해도 보장된 연봉은 남습니다. 바이아웃이나 스트레치로 올해 부담을 줄일 수 있습니다.</p>`,
-      `<button class="btn" data-act="closeModal">취소</button><button class="btn pri danger" data-act="releaseDo" data-pid="${p.pid}">방출</button>`);
+    const G = G_(), p = G.players[+el.dataset.pid], cy = AI.capYear(G), c = p.contract, live = c && c.exp >= cy && !c.tw;
+    const opts = AI.releaseOptions(G, p), pay = AI.payroll(G, G.userTid), now = App.salOf(p, cy), bud = F.budget(G).pay, short = { waive: '그냥 방출', buyout: '바이아웃', stretch: '스트레치' };
+    const pick = opts.length > 1 ? 1 : 0, size = L.roster(G, G.userTid).length;
+    const rows = opts.map((o, i) => { const left = bud - (pay - now + o.now); return `<label class="opt"><input type="radio" name="relmode" value="${o.mode}" ${i === pick ? 'checked' : ''}><span><b>${o.label}</b>
+      <span class="small muted">${o.desc || '남는 연봉 없이 바로 내보냅니다.'}</span>${live ? `<span class="optk small"><span>올해 줄어드는 연봉 <em class="${now - o.now > 0 ? 'goodtx' : ''}">${U.money(now - o.now)}</em></span><span>방출 뒤 남는 예산 <em class="${left >= 0 ? '' : 'badtx'}">${left >= 0 ? U.money(left) : `${U.money(-left)} 초과`}</em></span></span>` : ''}</span></label>`; }).join('');
+    // 시즌마다 우리 장부에 남는 돈
+    const ys = []; if (live) for (let y = cy; y <= Math.max(c.exp, ...opts.map(o => cy + o.sal.length - 1)); y++) ys.push(y);
+    const tbl = ys.length ? `<div class="tw"><table class="t" style="margin-top:10px"><thead><tr><th>해마다 남는 돈</th><th class="r">그대로 두면</th>${opts.map(o => `<th class="r">${short[o.mode]}</th>`).join('')}</tr></thead><tbody>${ys.map((y, i) => `<tr><td>${U.seasonLabel(y)}</td><td class="r">${App.optMark(c, y)}${F.salAt(c, y) ? U.money(F.salAt(c, y)) : '-'}</td>${opts.map(o => `<td class="r">${o.sal[i] ? U.money(o.sal[i]) : '<span class="faint">-</span>'}</td>`).join('')}</tr>`).join('')}<tr class="sum"><td>합계</td><td class="r">${U.money(F.totalOf(c, cy))}</td>${opts.map(o => `<td class="r">${U.money(o.total)}</td>`).join('')}</tr></tbody></table></div>` : '';
+    App.modal(`선수 방출: ${esc(p.name)}`, `<div class="small muted" style="margin-bottom:8px">${App.contractTxt(p)} · 로스터 ${size}명 → ${size - 1}명 · 지금 남은 연봉 예산 ${U.money(Math.max(0, bud - pay))}</div><div class="grid">${rows}</div>${tbl}
+      <p class="small muted" style="margin:8px 0 0">실제 NBA처럼 방출해도 보장된 연봉은 남습니다. 다른 구단이 이 선수와 계약하면 새 연봉의 절반쯤을 돌려받습니다(바이아웃 제외). 트레이드로 보내면 남는 돈이 없습니다.</p>`,
+      `<button class="btn" data-act="closeModal">취소</button><button class="btn" data-act="tradeWith" data-pid="${p.pid}">트레이드로 보내기</button><button class="btn pri danger" data-act="releaseDo" data-pid="${p.pid}">방출</button>`);
   };
   A.releaseDo = el => {
     const G = G_(), p = G.players[+el.dataset.pid];
     const mode = (document.querySelector('input[name="relmode"]:checked') || {}).value || 'waive';
+    const p0 = AI.payroll(G, G.userTid);
     App.closeModal();
     AI.release(G, p, mode);
     if (G.faSeen) G.faSeen[p.pid] = 1;
     Season.news(G, `${p.name}, ${G.teams[G.userTid].ko}에서 방출`, { type: 'fa' });
-    App.toast(`${p.name} 방출 — 캡 여유 ${U.money(AI.capRoom(G, G.userTid))}`, 3000); App.autosave(); App.rerender();
+    const left = F.budget(G).pay - AI.payroll(G, G.userTid), was = p0 - AI.payroll(G, G.userTid);
+    App.toast(`${p.name} 방출 — ${was > 0 ? `연봉 ${U.money(was)} 줄어듦, ` : ''}남은 예산 ${left >= 0 ? U.money(left) : '없음'}`, 3500); App.autosave(); App.rerender();
   };
 })();

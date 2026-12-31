@@ -60,7 +60,7 @@
     const neg = k < 0; k = Math.abs(k);
     let s;
     if (k >= 1000) s = '$' + (k / 1000).toFixed(k >= 100000 ? 0 : k >= 10000 ? 1 : 2) + 'M';
-    else s = '$' + Math.round(k) + 'K';
+    else s = Math.round(k) ? '$' + Math.round(k) + 'K' : '$0';
     return neg ? '-' + s : s;
   };
 

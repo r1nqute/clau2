@@ -120,7 +120,7 @@
       if (p.injury && p.injury.days > 60) reasons.push(`장기 부상(${p.injury.days}일)`);
       if (P.age(p, cy) <= 23 && p.pa - p.ovr >= 6) { keep += 2; }
       const yrs = p.contract ? Math.max(0, p.contract.exp - cy + 1) : 0;
-      const dead = p.contract ? p.contract.amt * yrs : 0;
+      const dead = p.contract ? F.totalOf(p.contract, cy) : 0;
       if (reasons.length) out.push({ p, keep, reasons, dead, yrs, rank: i + 1 });
     });
     return out.sort((a, b) => a.keep - b.keep).slice(0, 5);
@@ -140,7 +140,7 @@
   function faTargets(G) {
     const tid = G.userTid, cy = AI.capYear(G);
     const diag = diagnose(G, tid), dp = depth(G, tid);
-    const full = L.roster(G, tid).length >= 15;
+    const full = L.roster(G, tid).length >= 15, pay = AI.payroll(G, tid);
     const out = [];
     for (const p of L.fas(G)) {
       const ask = AI.asking(G, p);
@@ -151,14 +151,23 @@
       const { fit, reasons } = fitOf(G, p, diag, dp);
       if (gain > 0) reasons.unshift(`현재 로테이션보다 능력 +${Math.round(gain)}`);
       if (youth) reasons.push(`성장 가능성(잠재력 ${P.potShown(p, G)})`);
-      const can = AI.canSign(G, tid, ask.amt, false);
+      const chk = AI.signCheck(G, tid, ask.amt, { yp: p.yearsPro, yrs: ask.yrs, pay, pid: p.pid }), can = chk.ok;
       let score = gain * 1.2 + fit + youth;
-      if (!can) { score -= 8; reasons.push('캡 여유 부족 — 지금 요구액으로는 계약 불가'); }
+      if (!can) { score -= 8; reasons.push(chk.code === 'bud' ? '요구액이 남은 연봉 예산을 넘음' : chk.code === 'yrs' ? '기간을 줄여야 계약 가능' : '쓸 수 있는 예외 조항보다 요구액이 큼'); }
       out.push({ p, score, reasons, ask, can: !!can, full });
     }
     return out.sort((a, b) => b.score - a.score).slice(0, 6);
   }
+  // 같은 날 같은 명단이면 다시 계산하지 않는다(휴대폰에서 화면을 오갈 때 느려지지 않게)
+  let ttMemo = {};
+  const ttKey = G => [G.season, G.phase, G.date, G.userTid, (G.tradeLog || []).length, ...L.roster(G, G.userTid).map(p => p.pid), ...G.picks.filter(k => k.tid === G.userTid).map(k => k.id), F.budget(G).pay].join('|');
+  const tradesCached = G => ttMemo.G === G && ttMemo.key === ttKey(G) ? ttMemo.v : null;
   function tradeTargets(G) {
+    const v = tradesCached(G); if (v) return v;
+    ttMemo = { G, key: ttKey(G), v: findTrades(G) };
+    return ttMemo.v;
+  }
+  function findTrades(G) {
     const tid = G.userTid, cy = AI.capYear(G);
     const diag = diagnose(G, tid), dp = depth(G, tid);
     const mine = L.roster(G, tid).slice().sort((a, b) => b.ovr - a.ovr);
@@ -192,16 +201,50 @@
       reasons.push(cost < bud * 0.35 ? '대가 부담이 적음' : '주요 자산 한둘이 필요');
       out.push({ p, score, reasons, cost, team: t });
     }
-    // 실제로 상대가 받아 줄 묶음을 만들 수 있는 대상만 남긴다(예상 대가 포함)
-    const res = [];
-    for (const x of out.sort((a, b) => b.score - a.score).slice(0, 14)) {
-      const pkg = AI.balance(G, { a: tid, b: x.p.tid, ap: [], bp: [x.p.pid], ak: [], bk: [] }, x.p.tid, core);
-      if (!pkg) continue;
-      x.pkg = pkg;
+    // 실제로 상대가 받아 줄 묶음을 만들고, 그 거래로 우리 전력이 정말 좋아지는 것만 남긴다
+    const res = [], base = healthy(G, tid), side = F.side(G, tid, cy), pay = p => F.salAt(p.contract, cy);
+    // 내보냈을 때 우리 전력이 얼마나 빠지는지
+    const pool = mine.filter(p => p.contract && !core.includes(p.pid)).map(p => { const t0 = p.tid; p.tid = -9; const v = base - healthy(G, tid); p.tid = t0; return { p, loss: v, sal: pay(p) }; });
+    const sets = pool.map(x => ({ l: [x], loss: x.loss, sal: x.sal }));
+    for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) sets.push({ l: [pool[i], pool[j]], loss: pool[i].loss + pool[j].loss, sal: pool[i].sal + pool[j].sal });
+    sets.sort((a, b) => a.loss - b.loss || a.l.length - b.l.length);
+    const keep = mine.slice(0, 8).map(p => p.pid);
+    for (const x of out.sort((a, b) => b.score - a.score).slice(0, 34)) {
+      // 공짜로 데려와도 전력이 별로 오르지 않으면 조합을 찾지 않는다
+      if (P.age(x.p, cy) > 23 && after(G, tid, x.p.tid, { ap: [], bp: [x.p.pid] }) - base < 0.35) continue;
+      const need = F.matchNeed(side, pay(x.p));
+      let best = null;
+      // 연봉이 맞는 조합 가운데 전력 손실이 적은 것부터: 모자란 값어치는 지명권과 벤치 자원으로 채운다
+      for (const s of sets.filter(s => s.sal >= need).slice(0, 5)) {
+        const ids = s.l.map(z => z.p.pid), pkg = AI.balance(G, { a: tid, b: x.p.tid, ap: ids, bp: [x.p.pid], ak: [], bk: [] }, x.p.tid, [...core, ...keep.filter(id => !ids.includes(id))]);
+        if (!pkg) continue;
+        const aft = after(G, tid, x.p.tid, pkg), d = AI.tradeDelta(G, pkg, tid), up = aft - base, rank = up * 2 + (d.gets - d.gives) * 0.15;
+        if (d.gets < d.gives * 0.65 || (up < 0.2 && !(P.age(x.p, cy) <= 23 && up > -0.3 && d.gets > d.gives))) continue;
+        if (!best || rank > best.rank) best = { pkg, up, aft, rank };
+      }
+      if (!best) continue;
+      Object.assign(x, best);
+      x.reasons.unshift(`팀 전력 ${base.toFixed(1)} → ${best.aft.toFixed(1)}`);
       res.push(x);
-      if (res.length >= 5) break;
+      if (res.length >= 8) break;
     }
-    return res;
+    return res.sort((a, b) => b.rank - a.rank).slice(0, 5);
+  }
+  // 거래가 끝난 뒤의 우리 전력
+  function after(G, tid, other, pkg) {
+    const mv = [...pkg.ap.map(id => [G.players[id], other]), ...pkg.bp.map(id => [G.players[id], tid])], old = mv.map(m => m[0].tid);
+    mv.forEach(([p, to]) => { p.tid = to; });
+    const v = healthy(G, tid);
+    mv.forEach(([p], i) => { p.tid = old[i]; });
+    return v;
+  }
+  // 다친 선수까지 모두 뛴다고 볼 때의 전력(부상 중인 선수를 공짜로 여기지 않게)
+  function healthy(G, tid) {
+    const ps = L.roster(G, tid), was = ps.map(p => p.injury);
+    ps.forEach(p => { p.injury = null; });
+    const v = L.strength(G, tid);
+    ps.forEach((p, i) => { p.injury = was[i]; });
+    return v;
   }
 
   // 팀의 핵심(내주지 않을) 선수 두 명
@@ -377,5 +420,5 @@
     return `<ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul><a class="btn" href="#/manager">매니저 모드에서 자세히 보기</a>`;
   }
 
-  HM.Adv = { coreOf, CATS, LABEL, TXT, rotation, starters, diagnose, depth, releaseCands, faTargets, tradeTargets, recommendTactics, tacticOptions, paceAdvice, matchup, liveTips, autoAdjust, reportHtml };
+  HM.Adv = { coreOf, CATS, LABEL, TXT, rotation, starters, diagnose, depth, releaseCands, faTargets, tradeTargets, tradesCached, recommendTactics, tacticOptions, paceAdvice, matchup, liveTips, autoAdjust, reportHtml };
 })();
