@@ -86,7 +86,8 @@
     let g = tk.map(t => `<line class="grid" x1="${L0}" x2="${W - R0}" y1="${n1(Y(t))}" y2="${n1(Y(t))}"/><text class="ax" x="${L0 - 6}" y="${n1(Y(t) + 4)}" text-anchor="end">${esc(f(t))}</text>`).join('');
     const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(pw / (Math.max(...d.x.map(x => tw(x)), 20) + 14)))));
     g += d.x.map((x, i) => (i % every === 0 && (n - 1 - i >= every || i === n - 1)) || i === n - 1 ? `<text class="ax" x="${n1(Math.max(tw(x) / 2 + 2, Math.min(W - tw(x) / 2 - 2, X(i))))}" y="${H - 6}" text-anchor="middle">${esc(x)}</text>` : '').join('');
-    g += (d.refs || []).map(z => `<line class="ref" x1="${L0}" x2="${W - R0}" y1="${n1(Y(z.v))}" y2="${n1(Y(z.v))}"/><text class="rl" x="${L0 + 4}" y="${n1(Y(z.v) - 5)}">${esc(z.label)}</text>`).join('');
+    g += (d.refs || []).map(z => `<line class="ref" x1="${L0}" x2="${W - R0}" y1="${n1(Y(z.v))}" y2="${n1(Y(z.v))}"/>`).join('');
+    const refTxt = (d.refs || []).map(z => `<text class="rl" x="${L0 + 4}" y="${n1(Y(z.v) - 5)}">${esc(z.label)}</text>`).join(''); // 선 위에 얹는다
     const ends = [];
     d.series.slice().sort((a, b) => (b.cls === 'sg') - (a.cls === 'sg')).forEach(s => { // 회색(비교용)은 밑에 깐다
       let path = '', pen = false, last = -1;
@@ -101,7 +102,7 @@
     // 끝 값 이름표: 서로 겹치면 띄운다
     ends.sort((a, b) => a.y - b.y);
     for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
-    g += ends.map(e => `<text class="vl" x="${n1(e.x + 9)}" y="${n1(e.y + 4)}">${esc(e.t)}</text>`).join('');
+    g += ends.map(e => `<text class="vl" x="${n1(e.x + 9)}" y="${n1(e.y + 4)}">${esc(e.t)}</text>`).join('') + refTxt;
     r.mode = 'x';
     r.hits = d.x.map((x, i) => ({ x: X(i), y: T0, title: (d.tx && d.tx[i]) || x, rows: d.series.map(s => [s.cls, s.name, s.values[i] === null || s.values[i] === undefined ? '-' : f(s.values[i])]), href: d.href && d.href[i] })).filter(h => h.rows.some(z => z[2] !== '-'));
     r.band = [T0, T0 + ph];
@@ -152,10 +153,10 @@
     const pts = d.points.map(p => ({ p, x: X(p.x), y: Y(p.y) }));
     g += pts.slice().sort((a, b) => (a.p.me ? 1 : 0) - (b.p.me ? 1 : 0)).map(q => `<circle class="pt ${q.p.me ? 's1' : q.p.cls || 'sg'}" cx="${n1(q.x)}" cy="${n1(q.y)}" r="${q.p.me ? 7 : 5}"/>`).join('');
     // 이름표: 우리 것과 눈에 띄는 것만, 서로 겹치면 뺀다
-    const used = [];
+    const used = pts.filter(q => q.p.me).map(q => [q.x - 7, q.y - 7, q.x + 7, q.y + 7]);
     const fits = b => b[0] >= L0 - 4 && b[2] <= W - 2 && !used.some(u => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1]);
     for (const q of pts.filter(z => z.p.me || z.p.lab).sort((a, b) => (b.p.me ? 1 : 0) - (a.p.me ? 1 : 0))) {
-      const w = tw(q.p.label, 11) + 4;
+      const w = tw(q.p.label, q.p.me ? 12 : 11) + 8;
       const spots = [[q.x + 9, q.y - 6, q.x + 9 + w, q.y + 7, 'start', q.x + 9, q.y + 4], [q.x - 9 - w, q.y - 6, q.x - 9, q.y + 7, 'end', q.x - 9, q.y + 4], [q.x - w / 2, q.y - 22, q.x + w / 2, q.y - 9, 'middle', q.x, q.y - 11], [q.x - w / 2, q.y + 9, q.x + w / 2, q.y + 22, 'middle', q.x, q.y + 19]];
       const s = spots.find(fits); if (!s) continue;
       used.push(s); g += `<text class="pl${q.p.me ? ' me' : ''}" x="${n1(s[5])}" y="${n1(s[6])}" text-anchor="${s[4]}">${esc(q.p.label)}</text>`;

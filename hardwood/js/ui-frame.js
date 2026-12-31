@@ -116,7 +116,9 @@
   // ---------- 안쪽 선택 단추(정규/플레이오프 등) ----------
   App.seg = (group, items, cur) => `<div class="seg" role="group">${items.map(([k, l]) => `<button class="${String(cur) === String(k) ? 'on' : ''}" aria-pressed="${String(cur) === String(k)}" data-act="tab" data-group="${group}" data-tab="${k}">${l}</button>`).join('')}</div>`;
   // 판넬: 제목 띠 + 내용
-  App.panel = (title, body, opt = {}) => `<section class="card ${opt.cls || ''}"${opt.id ? ` id="${opt.id}"` : ''}><h2>${opt.ic ? I(opt.ic) : ''}${title}${opt.r ? `<span class="r">${opt.r}</span>` : ''}</h2>${body}</section>`;
+  // 표는 좁은 화면에서 칸 안에서만 옆으로 밀리게 감싼다
+  const wrapT = b => b.includes('<table') && !b.includes('class="tw') ? b.replace(/<table[\s\S]*?<\/table>/g, m => `<div class="tw">${m}</div>`) : b;
+  App.panel = (title, body, opt = {}) => `<section class="card ${opt.cls || ''}"${opt.id ? ` id="${opt.id}"` : ''}><h2>${opt.ic ? I(opt.ic) : ''}${title}${opt.r ? `<span class="r">${opt.r}</span>` : ''}</h2>${wrapT(body)}</section>`;
   App.more = (href, txt = '모두 보기') => `<a class="lnk" href="#/${href}">${txt} ›</a>`;
 
   // ---------- 빠른 찾기(선수·팀·화면) ----------

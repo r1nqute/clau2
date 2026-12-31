@@ -133,7 +133,7 @@
       S().news(G, `NBA컵 우승: ${nm(G, W)} (${h.cup.score} ${nm(G, Lz)}${mvp ? `, MVP ${mvp.name}` : ''})`, { type: 'champ' });
       if (W === G.userTid) {
         G.board.conf = U.clamp(G.board.conf + 6, 0, 100);
-        S().msg(G, '🏆 NBA컵 우승!', `${U.josa(nm(G, W), '이/가')} ${U.josa(nm(G, Lz), '을/를')} ${h.cup.score}로 꺾고 <b>NBA컵</b>을 들어 올렸습니다.${mvp ? `<br>대회 MVP: <b>${mvp.name}</b>` : ''}<br>이사회 신뢰도가 올랐습니다.`, { type: 'champ' });
+        S().msg(G, 'NBA컵 우승!', `${U.josa(nm(G, W), '이/가')} ${U.josa(nm(G, Lz), '을/를')} ${h.cup.score}로 꺾고 <b>NBA컵</b>을 들어 올렸습니다.${mvp ? `<br>대회 MVP: <b>${mvp.name}</b>` : ''}<br>이사회 신뢰도가 올랐습니다.`, { type: 'champ' });
       } else if (Lz === G.userTid) S().msg(G, 'NBA컵 준우승', `결승에서 ${nm(G, W)}에게 졌지만, 이사회는 준우승을 좋게 보고 있습니다.`, { type: 'season' }), G.board.conf = U.clamp(G.board.conf + 2, 0, 100);
     }
   }

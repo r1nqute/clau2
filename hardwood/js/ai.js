@@ -31,13 +31,20 @@
     return Math.max(0.03, base);
   }
 
-  // 지명권 가치: 예상 순위로
+  // 내줄 때의 값: 우리에게 쓸모가 적어도 시장에서 받을 수 있는 값보다 헐값에 내주지는 않는다
+  function giveValue(G, p, tid) { return Math.max(value(G, p, tid), 0.85 * value(G, p, -1)); }
+
+  // 지명권 가치: 예상 순위로(순위는 하루에 한 번만 계산해 둔다)
+  let rankMemo = {};
   function projectedPick(G, pk) {
     if (pk.slot) return pk.slot + (pk.round - 1) * 30;
-    const n = G.teams.length;
-    const ranks = G.teams.map(t => ({ tid: t.tid, s: L.strength(G, t.tid) + (pk.season === G.season ? recPct(G, t.tid) * 15 : 0) })).sort((a, b) => a.s - b.s);
-    const r = ranks.findIndex(x => x.tid === pk.orig) + 1;
-    return r + (pk.round - 1) * n;
+    const n = G.teams.length, key = `${G.date}|${G.phase}|${(G.tradeLog || []).length}|${pk.season === G.season}`;
+    if (rankMemo.G !== G || rankMemo.key !== key) {
+      const ranks = G.teams.map(t => ({ tid: t.tid, s: L.strength(G, t.tid) + (pk.season === G.season ? recPct(G, t.tid) * 15 : 0) })).sort((a, b) => a.s - b.s);
+      rankMemo = { G, key, at: {} };
+      ranks.forEach((x, i) => { rankMemo.at[x.tid] = i + 1; });
+    }
+    return rankMemo.at[pk.orig] + (pk.round - 1) * n;
   }
   // 지금 거래할 수 있는 지명권(이미 쓴 것은 뺀다)
   const livePicks = (G, tid) => G.picks.filter(k => k.tid === tid && k.season >= G.season && !k.used);
@@ -83,7 +90,7 @@
     const getsV = pv(gets.p) + kv(gets.k);
     const recvPlayers = gets.p.map(id => value(G, G.players[id], tid)).sort((a, b) => b - a);
     const filler = recvPlayers.slice(1).reduce((s, x) => s + x * 0.25, 0) * (extra > 0 ? 1 : 0);
-    return { gets: getsV - filler, gives: pv(gives.p) + kv(gives.k) };
+    return { gets: getsV - filler, gives: gives.p.reduce((s, id) => s + giveValue(G, G.players[id], tid), 0) + kv(gives.k) };
   }
   function aiAccepts(G, o, aiTid) {
     const errs = tradeCheck(G, o);
@@ -108,8 +115,11 @@
       if (r.minutes) for (const id of gone) delete r.minutes[id];
       if (G.teams[t].instr) for (const id of gone) delete G.teams[t].instr[id];
     }
-    if (!G.tradeLog) G.tradeLog = [];
-    G.tradeLog.push({ date: G.date, season: G.season, o: U.deepCopy(o) });
+    // 기록: 그때의 능력과 지명권 이름을 함께 남긴다(나중에 선수·지명권이 바뀌어도 그대로 보이게)
+    const at = {}; for (const id of [...o.ap, ...o.bp]) at[id] = Math.round(G.players[id].ovr);
+    const pk = {}; for (const id of [...o.ak, ...o.bk]) { const k = G.picks.find(x => x.id === id); pk[id] = [k.season, k.round, k.orig]; }
+    (G.tradeLog = G.tradeLog || []).push({ date: G.date, season: G.season, o: { a: o.a, b: o.b, ap: o.ap.slice(), bp: o.bp.slice(), ak: o.ak.slice(), bk: o.bk.slice() }, at, pk });
+    if (G.tradeLog.length > 400) G.tradeLog.splice(0, G.tradeLog.length - 400);
   }
   // AI가 균형을 맞추려 요구하는 것(사용자 → AI)
   // protect: 사용자 쪽에서 내주지 않을 선수
@@ -168,59 +178,6 @@
       if (cand.kind === 'p') n[userGives].push(cand.id); else n[userGivesK].push(cand.id);
     }
     return aiAccepts(G, n, aiTid).ok ? n : null;
-  }
-
-  // AI끼리 트레이드(가끔)
-  function aiTrade(G) {
-    const ai = G.teams.filter(t => t.tid !== G.userTid);
-    const A = U.pick(ai);
-    const others = ai.filter(t => t.tid !== A.tid && t.strategy !== A.strategy);
-    if (!others.length) return null;
-    const B = U.pick(others);
-    // 리빌딩 팀은 베테랑을 내주고, 우승 도전 팀은 유망주·지명권을 내준다
-    const [con, reb] = A.strategy === 'contend' || B.strategy === 'rebuild' ? [A, B] : [B, A];
-    const vets = L.roster(G, reb.tid).filter(p => P.age(p, G.season) >= 27 && p.ovr >= 76).sort((a, b) => b.ovr - a.ovr);
-    if (!vets.length) return null;
-    const target = U.pick(vets.slice(0, 3));
-    const pieces = L.roster(G, con.tid).filter(p => p.pid !== target.pid).sort((a, b) => value(G, b, reb.tid) - value(G, a, reb.tid));
-    const picks = G.picks.filter(k => k.tid === con.tid && k.season > G.season && k.round === 1);
-    for (let tries = 0; tries < 12; tries++) {
-      const o = { a: con.tid, b: reb.tid, ap: [], bp: [target.pid], ak: [], bk: [] };
-      const sal = target.contract?.amt || 0;
-      let got = 0;
-      const pool = U.shuffle(pieces.slice(0, 9));
-      for (const p of pool) { if (got >= sal * 0.8 && o.ap.length) break; o.ap.push(p.pid); got += p.contract?.amt || 0; if (o.ap.length >= 3) break; }
-      if (Math.random() < 0.6 && picks.length) o.ak.push(U.pick(picks).id);
-      if (aiAccepts(G, o, reb.tid).ok && aiAccepts(G, o, con.tid).ok) { execTrade(G, o); return o; }
-    }
-    return null;
-  }
-
-  // AI가 사용자에게 트레이드를 제안
-  function aiOfferToUser(G) {
-    const user = G.userTid;
-    const mine = L.roster(G, user).filter(p => p.ovr >= 72 && !(p.injury && p.injury.days > 30));
-    if (!mine.length) return null;
-    const target = U.pick(mine);
-    const ai = U.shuffle(G.teams.filter(t => t.tid !== user));
-    for (const T of ai.slice(0, 6)) {
-      const vTarget = value(G, target, T.tid);
-      const pool = L.roster(G, T.tid).sort((a, b) => value(G, b, T.tid) - value(G, a, T.tid));
-      const picks = G.picks.filter(k => k.tid === T.tid && k.season > G.season);
-      const o = { a: T.tid, b: user, ap: [], bp: [target.pid], ak: [], bk: [] };
-      let sum = 0;
-      for (const p of pool) {
-        const v = value(G, p, T.tid);
-        if (v > vTarget * 0.9) continue;
-        if (sum + v > vTarget * 1.0) continue;
-        o.ap.push(p.pid); sum += v;
-        if (sum > vTarget * 0.7 || o.ap.length >= 3) break;
-      }
-      if (sum < vTarget * 0.7 && picks.length) o.ak.push(picks[0].id);
-      if (!o.ap.length) continue;
-      if (!tradeCheck(G, o).length && aiAccepts(G, o, T.tid).ok) return o;
-    }
-    return null;
   }
 
   // ---------- 자유계약 ----------
@@ -381,7 +338,7 @@
     t.tactics = tac;
   }
   function setStrategies(G) {
-    const ranked = G.teams.map(t => ({ t, s: L.strength(G, t.tid) })).sort((a, b) => b.s - a.s);
+    const ranked = G.teams.map(t => ({ t, s: L.strength(G, t.tid) + recPct(G, t.tid) * 14 })).sort((a, b) => b.s - a.s);
     ranked.forEach((x, i) => {
       if (x.t.tid === G.userTid) return;
       x.t.strategy = i < 9 ? 'contend' : i >= ranked.length - 9 ? 'rebuild' : 'mid';
@@ -437,7 +394,7 @@
   }
 
   HM.AI = {
-    value, pickValue, projectedPick, tradeCheck, tradeDelta, aiAccepts, execTrade, balance, aiTrade, aiOfferToUser,
+    value, pickValue, projectedPick, tradeCheck, tradeDelta, aiAccepts, execTrade, balance, giveValue,
     livePicks, reserved, releaseOptions, asking, offerScore, teamAppeal, canSign, sign, faDay, aiResign, resignTeam, capRoom, capYear, payroll,
     draftScore, aiDraftPick, aiTactics, setStrategies, fillRoster, trimRoster, release,
   };

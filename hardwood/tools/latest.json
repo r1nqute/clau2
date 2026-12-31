@@ -4,7 +4,7 @@
   "moves: 개막 뒤 소속이 바뀐 선수 → 지금 팀(빈 문자열은 무소속) / hold: 이번 시즌 기록이 아직 없지만 팀에 있는 선수 [개막 때 팀, 부상, 복귀 예상일, 신인이면 [포지션, 키, 몸무게]]",
   "gone: 더 뛰지 않는 선수 → 마지막 시즌 / picks: 2027년 지명권 [라운드별 원 주인 → 지금 주인], 조건부 지명권은 현재 순위 기준으로 단순화",
   "forfeit: 리그 징계로 없어진 1라운드 지명권 / prospects: 모의 드래프트 60명 [순위, 이름, 포지션, 키cm, 몸무게kg, 소속, 지명 때 나이]",
-  "expansion: 승인된 새 구단 / cups: NBA컵 우승팀 / awards: 원자료에 아직 없는 시즌의 수상"
+  "expansion: 승인된 새 구단 / cups: NBA컵 우승팀 / lotHist: 지난 로터리 1~5순위의 원래 주인(연속 상위 지명 제한에 쓴다) / awards: 원자료에 아직 없는 시즌의 수상"
  ],
  "asOf": "2026-12-31",
  "season": 2027,
@@ -54,6 +54,7 @@
  "gone": {"clarkbr01": 2026, "westbru01": 2026, "lowryky01": 2026},
  "picks": {"2027": {"1": {"MIL": "NOP", "LAC": "OKC", "UTA": "MEM", "BRK": "HOU", "TOR": "LAC", "PHO": "HOU", "CLE": "UTA", "NYK": "NOP", "DEN": "TOR", "ATL": "SAS", "MIA": "CHO", "DAL": "CHO", "MIN": "PHO", "HOU": "BRK", "LAL": "MEM", "SAS": "OKC"}, "2": {"OKC": "PHI", "CLE": "CHI", "POR": "CHO", "PHO": "WAS", "IND": "NOP", "CHO": "SAC", "GSW": "WAS", "CHI": "OKC", "BRK": "WAS", "WAS": "NYK", "UTA": "IND", "NOP": "POR", "LAC": "UTA", "ORL": "UTA", "DEN": "UTA", "MIA": "NYK", "MEM": "CHO", "DAL": "MIL", "MIN": "POR", "HOU": "SAS", "BOS": "PHO", "LAL": "NOP", "SAS": "MIA"}}},
  "forfeit": {"LAC": [2029, 2030, 2031, 2032, 2033], "MIL": [2031, 2032]},
+ "lotHist": {"2025": ["DAL", "SAS", "PHI", "CHO", "UTA"], "2026": ["WAS", "UTA", "MEM", "CHI", "IND"]},
  "awards": {"2026": {"MVP": ["gilgesh01"], "DPOY": ["wembavi01"], "ROY": ["flaggco01"], "6MOY": ["johnske04"], "MIP": ["alexani01"], "ANBA1": ["cunnica01", "doncilu01", "gilgesh01", "jokicni01", "wembavi01"], "ANBA2": ["brownja02", "brunsja01", "duranke01", "leonaka01", "mitchdo01"], "ANBA3": ["maxeyty01", "murraja01", "johnsja05", "holmgch01", "durenja01"], "ADEF1": ["wembavi01", "holmgch01", "thompau01", "goberru01", "whitede01"], "ADEF2": ["barnesc01", "wallaca01", "adebaba01", "anunoog01", "daniedy01"]}},
  "cups": {"2024": "LAL", "2025": "MIL", "2026": "NYK", "2027": "BOS"},
  "expansion": [{"season": 2030, "abbr": "LVG", "name": "Las Vegas Expansion", "ko": "라스베이거스 신생팀", "fr": "LVG", "conf": "W", "div": "PAC", "colors": ["#7A1F3D", "#D9B45B"]}],

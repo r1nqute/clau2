@@ -79,7 +79,7 @@
       if (pair === '으로/로') return word + (jong === 0 || jong === 8 ? '로' : '으로');
       return word + (jong ? a : b);
     }
-    if (/[0-9]$/.test(ch)) return word + ('013678'.includes(ch) ? a : b);
+    if (/[0-9]$/.test(ch)) return word + (pair === '으로/로' ? ('036'.includes(ch) ? a : b) : '013678'.includes(ch) ? a : b);
     if (pair === '으로/로') return word + '(으)로';
     return word + '(' + a + ')' + b;
   };

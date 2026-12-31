@@ -5,21 +5,27 @@
   const { clamp, sigmoid, logit } = U;
 
   const POSN = { PG: 0, SG: 1, SF: 2, PF: 3, C: 4 };
-  const BASE = { rim: 0.60, mid: 0.40 };
+  // 골밑·중거리 기준 성공률. 3점이 드물던 시절에는 골밑 밖 2점에 가까운 거리의 슛이 많이 섞여 차이가 작다.
+  const BASE = e => { const k = clamp(((e.tpar || 0) - 0.2) / 0.15, 0, 1); return { rim: 0.55 + 0.05 * k, mid: 0.45 - 0.05 * k }; };
   const FOULC = { rim: 3, mid: 1, three: 0.35 };
   const PTS = { rim: 2, mid: 2, three: 3 };
   const STRENGTH = 1.38, CAL = 0.039;
+  // 공격을 많이 떠안을수록 어려운 슛이 섞여 성공률이 내려간다(LOAD). SHARE는 공격이 스타에게 몰리는 정도, FTR은 파울 유도 보정.
+  const LOAD = 1.6, SHARE = 1.2, FTR = 1.12;
   const BLK = { rim: 0.17, mid: 0.07, three: 0.02 };
   const ASTB = { rim: 0.47, mid: 0.52, three: 0.78 };
   // 선수별 지시 -1 / 0 / +1: 공격 비중, 3점 시도, 돌파
   const NOINS = {}, USE_K = [0.68, 1, 1.4], THREE_K = [0.6, 1, 1.35], DRIVE_K = [0.72, 1, 1.32];
 
-  const TEMPLATE = [36, 34, 32, 31, 29, 24, 20, 15, 11, 8, 0, 0, 0, 0, 0];
-  const TEMPLATE_PO = [39, 37, 35, 33, 31, 23, 18, 14, 10, 0, 0, 0, 0, 0, 0];
+  // 팀 안 능력 순위별 출전 시간(실제 기록에 맞춤). 2010년대 중반부터 주전의 시간을 줄이고 벤치를 넓게 쓴다.
+  const TPL_OLD = [36.5, 34, 31.5, 29, 26.5, 23.5, 20.5, 17, 13, 8.5], TPL_NEW = [33.5, 31.5, 29.5, 27.5, 26, 23.5, 21, 18.5, 15.5, 13.5];
+  const STA_BASE = [85, 80, 76, 72, 70, 67, 65, 62, 59, 55]; // 그 순위 선수의 평균 지구력
+  const template = y => { const k = clamp(((y || 2010) - 2011) / 7, 0, 1); return TPL_OLD.map((v, i) => v + (TPL_NEW[i] - v) * k); };
+  const TEMPLATE_PO = [39, 37, 35, 33, 31, 23, 18, 14, 10];
 
   // 자동 로테이션: 선발 5명과 출전 시간 목표
-  // fixed: 사용자가 고정한 선발(빈 자리는 코치가 채운다)
-  function autoRotation(players, playoffs, fixed) {
+  // fixed: 사용자가 고정한 선발(빈 자리는 코치가 채운다), year: 시즌(시대별 출전 시간)
+  function autoRotation(players, playoffs, fixed, year) {
     const list = players.slice().sort((a, b) => b.ovr - a.ovr);
     const fx = (fixed || []).map(id => list.find(p => p.pid === id)).filter(Boolean).slice(0, 5);
     const top = list.filter(p => !fx.includes(p)).slice(0, Math.min(7, list.length));
@@ -41,12 +47,12 @@
     best = best.slice().sort((a, b) => b.ovr - a.ovr);
     const starters = best.map(p => p.pid);
     const order = best.slice().concat(list.filter(p => !starters.includes(p.pid)));
-    const tpl = playoffs ? TEMPLATE_PO : TEMPLATE;
+    const tpl = playoffs ? TEMPLATE_PO : template(year);
     const minutes = {};
     let tot = 0;
     order.forEach((p, i) => {
       let m = tpl[i] || 0;
-      if (m) m += (p.a.sta - 60) / 20; // 지구력
+      if (m) m += clamp((p.a.sta - (STA_BASE[i] || 55)) * 0.2, -5, 3); // 지구력
       if (i < 5 && i > 0 && order[0].ovr - p.ovr > 14) m -= 2;
       m = clamp(m, 0, 42);
       minutes[p.pid] = m; tot += m;
@@ -146,13 +152,13 @@
       // 사용자가 고정한 선발(출전 시간은 코치 자동이어도 선발은 지킨다)
       const fixed = rot && rot.starters && (rot.fix || !rot.auto) ? rot.starters.filter(id => id != null && ids.has(id)) : null;
       if (!rot || rot.auto || !rot.starters) {
-        ({ starters, minutes } = autoRotation(avail, this.playoffs, rot && rot.fix ? fixed : null));
+        ({ starters, minutes } = autoRotation(avail, this.playoffs, rot && rot.fix ? fixed : null, this.env.y));
       } else {
         starters = fixed.slice();
         minutes = {};
         let tot = 0;
         for (const p of avail) { minutes[p.pid] = rot.minutes?.[p.pid] ?? 0; tot += minutes[p.pid]; }
-        const auto = autoRotation(avail, this.playoffs, fixed);
+        const auto = autoRotation(avail, this.playoffs, fixed, this.env.y);
         if (starters.length < 5) for (const id of auto.starters) if (starters.length < 5 && !starters.includes(id)) starters.push(id);
         if (tot < 200) for (const id in auto.minutes) minutes[id] = Math.max(minutes[id] || 0, auto.minutes[id] * (240 - tot) / 240);
         const sum = Object.values(minutes).reduce((a, b) => a + b, 0) || 1;
@@ -338,7 +344,7 @@
       const Sd = D.slice().sort((a, b) => POSN[a.pp] - POSN[b.pp]);
       const bestRim = D.reduce((m, r) => Math.max(m, r.p.a.idef), 0);
       const e = this.env;
-      const tpBase = e.tpp > 0 ? e.tpp : 0.30;
+      const tpBase = e.tpp > 0 ? e.tpp : 0.30, base = BASE(e);
       const late = this.q >= 4 && this.clock < 150 && Math.abs(this.score[0] - this.score[1]) <= 6;
       const f3 = (off.tac.focus === 'out' ? 1.25 : off.tac.focus === 'in' ? 0.8 : 1) * (def.tac.def === 'zone' ? 1.12 : 1);
       const fr = (off.tac.focus === 'in' ? 1.18 : off.tac.focus === 'out' ? 0.9 : 1) * (def.tac.def === 'zone' ? 0.88 : 1) * (def.tac.def === 'press' ? 1.06 : 1);
@@ -350,7 +356,7 @@
         const r = So[i], a = r.p.a, t = r.p.t;
         const mdef = Sd[i] || Sd[0];
         const I = r.ins || NOINS;
-        let u = Math.pow(t.usg, star ? 1.6 : motion ? 0.75 : 1.0) * (0.6 + 0.4 * r.energy) * USE_K[(I.u || 0) + 1];
+        let u = Math.pow(t.usg, star ? 1.75 : motion ? 0.85 : SHARE) * (0.6 + 0.4 * r.energy) * USE_K[(I.u || 0) + 1];
         usum += u;
         let s3 = t.r3 * f3 * THREE_K[(I.t || 0) + 1]; if (e.tpp === 0) s3 = 0;
         s3 = clamp(s3, 0, 0.92);
@@ -359,13 +365,14 @@
         const fatigue = -(1 - r.energy) * 0.45;
         const clutch = late ? (a.cmp - 55) / 45 * 0.12 : 0;
         const rimDef = 0.6 * mdef.p.a.idef + 0.4 * bestRim;
+        const load = -LOAD * (t.usg - 0.2);
         const L = {
-          rim: logit(BASE.rim) + (a.ins - 55) / 45 * 0.5 - (rimDef - 55) / 45 * 0.35 + fatigue + clutch,
-          mid: logit(BASE.mid) + (a.mid - 55) / 45 * 0.5 - (mdef.p.a.pdef - 55) / 45 * 0.25 + fatigue + clutch,
-          three: logit(tpBase) + 0.12 + (a.tp - 55) / 45 * 0.5 - (mdef.p.a.pdef - 55) / 45 * 0.22 + fatigue + clutch,
+          rim: logit(base.rim) + load + (a.ins - 55) / 45 * 0.5 - (rimDef - 55) / 45 * 0.35 + fatigue + clutch,
+          mid: logit(base.mid) + load + (a.mid - 55) / 45 * 0.5 - (mdef.p.a.pdef - 55) / 45 * 0.25 + fatigue + clutch,
+          three: logit(tpBase) + 0.12 + load + (a.tp - 55) / 45 * 0.5 - (mdef.p.a.pdef - 55) / 45 * 0.22 + fatigue + clutch,
         };
         const cs = sr * FOULC.rim + sm * FOULC.mid + s3 * FOULC.three || 1;
-        const fbase = t.ftr / 2.2 / cs;
+        const fbase = t.ftr * FTR / 2.2 / cs;
         const f = { rim: Math.min(0.45, fbase * FOULC.rim), mid: Math.min(0.3, fbase * FOULC.mid), three: Math.min(0.1, fbase * FOULC.three) };
         const q = clamp(0.40 + 0.0055 * a.ft, 0.3, 0.95);
         rows.push({ r, u, sh: { rim: sr, mid: sm, three: s3 }, L, f, q, mdef });

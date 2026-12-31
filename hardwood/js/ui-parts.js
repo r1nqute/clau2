@@ -17,7 +17,7 @@
     return { ic: f[0], who: f[1] };
   };
   // 답을 기다리는 메시지인가
-  App.isTodo = m => !m.done && (m.type === 'offer' && !!m.offer || m.type === 'pos');
+  App.isTodo = m => !m.done && (m.type === 'offer' && !!m.offer || m.type === 'pos' && (m.pid === undefined || App.G.players[m.pid]?.tid === App.G.userTid));
 
   // ---------- 경기 ----------
   // 정규시즌이 아닌 경기의 이름표
@@ -77,10 +77,11 @@
     return `<span class="mor m${k}" title="사기 ${App.moraleTxt(m)}(${Math.round(m)})"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M7.4 8h.1M12.6 8h.1${mouth}"/></svg><span class="sr">${App.moraleTxt(m)}</span></span>`;
   };
   // 이름 옆 상태: 주전 자리, 부상, 계약 만료
+  App.injFlag = p => p.injury && p.injury.days > 0 ? `<span class="flag bad" title="${esc(p.injury.type)}, 약 ${p.injury.days}일">${I('medic')}${p.injury.days}</span>` : '';
   App.flags = (p, own) => {
     const G = App.G, out = [];
     if (own && App.starterSlot) { const i = App.starterSlot(p.pid); if (i >= 0) out.push(`<span class="slot" title="주전 ${R.POS_KO[R.POS[i]]}">${R.POS[i]}</span>`); }
-    if (p.injury && p.injury.days > 0) out.push(`<span class="flag bad" title="${esc(p.injury.type)}, 약 ${p.injury.days}일">${I('medic')}${p.injury.days}</span>`);
+    out.push(App.injFlag(p));
     if (p.tid >= 0 && p.contract && p.contract.exp <= G.season && G.phase !== 'fa') out.push('<span class="flag warn" title="이번 시즌 뒤 계약 만료">만료</span>');
     return out.join('');
   };

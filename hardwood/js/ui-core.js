@@ -21,11 +21,9 @@
   App.plink = (p, txt) => p ? `<a class="lnk nm" data-pid="${p.pid}" href="#/player/${p.pid}">${esc(txt || p.name)}</a>` : '-';
   App.ovrCls = v => v >= 90 ? 'o5' : v >= 82 ? 'o4' : v >= 75 ? 'o3' : v >= 68 ? 'o2' : 'o1';
   App.ovr = v => `<span class="ovr ${App.ovrCls(v)}">${Math.round(v)}</span>`;
-  App.stars = v => {
-    const s = P.stars(v); let h = '';
-    for (let i = 1; i <= 5; i++) h += s >= i ? '★' : s >= i - 0.5 ? '⯪' : '<span class="off">★</span>';
-    return `<span class="stars" title="${Math.round(v)}">${h}</span>`;
-  };
+  // 별점: 별 다섯 개를 두 색으로 나눠 칠한다(반 별 글자가 없는 기기에서도 보이게)
+  App.starBar = (n, title) => `<span class="stars" style="--p:${n * 20}%"${title !== undefined ? ` title="${title}"` : ''} role="img" aria-label="별 ${n}개">★★★★★</span>`;
+  App.stars = v => App.starBar(P.stars(v), Math.round(v));
   App.age = p => P.age(p, App.G.season);
   App.injTag = p => p.injury && p.injury.days > 0 ? `<span class="pill bad" title="${esc(p.injury.type)}">부상 ${p.injury.days}일</span>` : '';
   App.moraleTag = p => {

@@ -49,7 +49,7 @@
     if (!teams.some(t => t.abbr === sel.abbr)) sel.abbr = null;
     const years = []; for (let y = d.last; y >= d.first; y--) years.push(y);
     const strRank = teams.slice().sort((a, b) => b.str - a.str).map(t => t.abbr);
-    const stars = t => { const r = strRank.indexOf(t.abbr) / teams.length; const n = r < 0.1 ? 5 : r < 0.25 ? 4 : r < 0.5 ? 3 : r < 0.75 ? 2 : 1; return '<span class="stars">' + '★'.repeat(n) + `<span class="off">${'★'.repeat(5 - n)}</span></span>`; };
+    const stars = t => { const r = strRank.indexOf(t.abbr) / teams.length; const n = r < 0.1 ? 5 : r < 0.25 ? 4 : r < 0.5 ? 3 : r < 0.75 ? 2 : 1; return App.starBar(n); };
     const colors = d.colors;
     const tsel = teams.find(t => t.abbr === sel.abbr);
     return `<div class="title"><div class="wrap">

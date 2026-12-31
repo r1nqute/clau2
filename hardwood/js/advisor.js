@@ -27,7 +27,7 @@
       for (const p of ps) minutes[p.pid] = +t.rotation.minutes[p.pid] || 0;
       return { ps, minutes, starters: fixed };
     }
-    const r = Sim.autoRotation(ps, G.phase === 'playoffs', fixed);
+    const r = Sim.autoRotation(ps, G.phase === 'playoffs', fixed, G.season);
     return { ps, minutes: r.minutes, starters: r.starters };
   }
   function starters(G, tid) {
@@ -356,7 +356,7 @@
       seen[t.id] = now;
       t.act();
       done.push(t);
-      game.say(side, `🧠 코치 조정: ${t.txt}`, 'coach');
+      game.say(side, `코치 조정: ${t.txt}`, 'coach');
     }
     return done;
   }

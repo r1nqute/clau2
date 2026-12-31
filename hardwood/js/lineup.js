@@ -51,7 +51,7 @@
       }
       return { slots: POS.map((_, i) => { const id = r.starters[i]; return id != null && mine.has(id) ? id : null; }), fixed: true };
     }
-    const a = Sim.autoRotation(healthy(G, tid), G.phase === 'playoffs');
+    const a = Sim.autoRotation(healthy(G, tid), G.phase === 'playoffs', null, G.season);
     return { slots: slotOrder(a.starters.map(id => G.players[id])).map(p => p ? p.pid : null), fixed: false };
   }
   // i번 자리에 선수를 넣는다(이미 다른 자리면 맞바꾼다). pid가 null이면 비운다(코치가 채움).
@@ -73,7 +73,7 @@
     const r = rot(G);
     r.fix = false;
     if (r.auto) r.starters = [];
-    else { r.fix = true; r.slots = true; const a = Sim.autoRotation(healthy(G, G.userTid), G.phase === 'playoffs'); r.starters = slotOrder(a.starters.map(id => G.players[id])).map(p => p ? p.pid : null); }
+    else { r.fix = true; r.slots = true; const a = Sim.autoRotation(healthy(G, G.userTid), G.phase === 'playoffs', null, G.season); r.starters = slotOrder(a.starters.map(id => G.players[id])).map(p => p ? p.pid : null); }
   }
   // 경기에서 이 선수가 맡는 자리(선발로 지정된 자리, 아니면 원래 포지션)
   function slotPos(G, tid = G.userTid) {

@@ -356,7 +356,7 @@
   L.fas = G => Object.values(G.players).filter(p => p.tid === -1);
   L.prospects = G => Object.values(G.players).filter(p => p.tid === -2);
   L.env = (G) => {
-    const base = Object.assign({}, envFor(G.season));
+    const base = Object.assign({}, envFor(G.season)); base.y = G.season;
     if (G.lgAdj) { base.lgO = G.lgAdj.o; base.lgD = G.lgAdj.d; }
     return base;
   };
@@ -371,7 +371,7 @@
     let so = 0, sd = 0, n = 0;
     for (const t of G.teams) {
       const ps = L.roster(G, t.tid).filter(p => !(p.injury && p.injury.days > 0));
-      const rot = HM.Sim.autoRotation(ps, false);
+      const rot = HM.Sim.autoRotation(ps, false, null, G.season);
       for (const p of ps) { const m = rot.minutes[p.pid] || 0; so += p.o * m; sd += p.d * m; n += m; }
     }
     G.lgAdj = { o: so / (n || 1) * 5, d: sd / (n || 1) * 5 };

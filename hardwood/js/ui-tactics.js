@@ -47,7 +47,7 @@
   // ---------- 로테이션 ----------
   function rotation() {
     const G = G_(), t = me(), rot = t.rotation, ps = App.ranked(G, G.userTid), ok = healthy(G), fixed = Lu.fixedIds(G);
-    const auto = Sim.autoRotation(ok, G.phase === 'playoffs', fixed), st = Lu.lineup(G).slots;
+    const auto = Sim.autoRotation(ok, G.phase === 'playoffs', fixed, G.season), st = Lu.lineup(G).slots;
     const mins = p => rot.auto ? auto.minutes[p.pid] || 0 : +rot.minutes[p.pid] || 0;
     const total = rot.auto ? 240 : U.sum(ps.map(mins)), list = ps.slice().sort((a, b) => ((b.injury ? 0 : 1) - (a.injury ? 0 : 1)) || (st.includes(b.pid) - st.includes(a.pid)) || mins(b) - mins(a));
     const row = p => {
@@ -63,7 +63,7 @@
       <div class="note" style="margin-top:10px">${rot.auto ? `코치가 능력과 지구력에 맞춰 시간을 나눕니다${fixed ? '(선발은 전술판에서 직접 고른 대로)' : ''}. 플레이오프에서는 주전이 더 오래 뜁니다.` : '목표 시간의 합계가 240분(5명×48분)이 되면 가장 정확합니다. 체력·파울·점수 차에 따라 실제 시간은 조금 달라지고, 다친 선수는 자동으로 빠집니다.'} 선발은 <a class="lnk" href="#/tactics">전술판</a>에서 고릅니다.</div>`;
   }
   const setManual = () => {
-    const G = G_(), t = me(), lu = Lu.lineup(G), a = Sim.autoRotation(healthy(G), false, lu.slots.filter(x => x != null));
+    const G = G_(), t = me(), lu = Lu.lineup(G), a = Sim.autoRotation(healthy(G), false, lu.slots.filter(x => x != null), G.season);
     t.rotation = { auto: false, fix: true, slots: true, starters: lu.slots, minutes: Object.fromEntries(Object.entries(a.minutes).map(([k, v]) => [k, Math.round(v)])) };
   };
   A.rotMode = el => {

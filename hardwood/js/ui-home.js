@@ -27,10 +27,12 @@
   // ---------- 다음 경기 ----------
   function nextMatch() {
     const G = G_(), me = G.teams[G.userTid], g = Season.nextUserGame(G);
+    if (!g && ['draft', 'resign', 'fa'].includes(G.phase)) return App.panel('다음 일정', steps(), { cls: 'm-next', ic: 'calendar' });
     if (!g) {
-      const txt = { preseason: '개막 전입니다. 로스터와 전술을 점검하세요.', fa: '자유계약 시장이 열려 있습니다. 빈자리를 채우세요.', draft: '드래프트 날입니다.', resign: '재계약 기간입니다.' }[G.phase] || (G.phase === 'regular' ? '정규시즌 경기를 모두 마쳤습니다.' : '예정된 경기가 없습니다.');
-      const link = { fa: ['fa', '자유계약 시장'], draft: ['draft', '드래프트'], resign: ['finance', '재정·계약'], preseason: ['tactics', '전술판'] }[G.phase];
-      return App.panel('다음 경기', `<div class="empty">${txt}${link ? `<br><a class="btn sm" style="margin-top:10px" href="#/${link[0]}">${link[1]} 열기</a>` : ''}</div>`, { cls: 'm-next', ic: 'ball' });
+      const out = G.phase === 'playoffs' || G.phase === 'playin', left = U.dayDiff(G.date, G.cal.draft);
+      const txt = out ? '우리 팀의 시즌은 끝났습니다. 남은 플레이오프를 지켜보며 드래프트를 준비하세요.' : '정규시즌 경기를 모두 마쳤습니다.';
+      const link = out ? ['standings/playoffs', '플레이오프 대진'] : ['standings', '순위표'];
+      return App.panel('다음 경기', `<div class="empty">${txt}${left > 0 ? `<br>드래프트까지 ${left}일` : ''}<br><a class="btn sm" style="margin-top:10px" href="#/${link[0]}">${link[1]} 열기</a></div>`, { cls: 'm-next', ic: 'ball' });
     }
     const opp = G.teams[g.h === G.userTid ? g.a : g.h], today = Season.userGameToday(G), ro = L.rec(G, opp.tid), rm = L.rec(G, me.tid);
     const rows = App.teamStats(), a = rows.find(x => x.tid === me.tid), b = rows.find(x => x.tid === opp.tid);
@@ -44,15 +46,33 @@
       <div class="small" style="margin-top:10px"><span class="muted">상대 핵심</span> ${key.map(p => `${App.plink(p)} ${App.ovr(p.ovr)}`).join(' ')}${out.length ? ` <span class="badtx">결장 ${out.map(p => esc(p.name)).join(', ')}</span>` : ''}${prev.length ? `<br><span class="muted">이번 시즌 맞대결</span> ${prev.slice(-3).map(x => App.resLink(x, me.tid)).join(' · ')}` : ''}</div>
       <div class="row" style="margin-top:12px">${today ? '<button class="btn pri" data-act="cont" data-mode="next">경기 시작</button>' : ''}<a class="btn" href="#/tactics/opponent">상대 분석</a><a class="btn" href="#/tactics">전술판</a></div>`, { cls: 'm-next', ic: 'ball' });
   }
+  // 오프시즌·개막 전: 앞으로의 단계
+  function steps() {
+    const G = G_(), c = G.cal, ps = L.roster(G, G.userTid), exp = ps.filter(p => p.contract && p.contract.exp <= G.season).length, ph = G.phase;
+    const cup = Ev.cupOn(G) && G.cup && G.cup.dates && G.cup.dates.nights ? G.cup.dates.nights[0] : null;
+    const rows = ph === 'preseason' ? [
+      [G.date, '프리시즌', ps.length > 15 ? `개막 전까지 로스터를 15명으로 줄여야 합니다(지금 ${ps.length}명)` : '로스터와 전술, 주전을 정합니다', 'tactics', '전술판', 1],
+      [c.open, '정규시즌 개막', `목표: ${esc((G.board.exp?.txt || '-').split(' — ')[0])}`, 'schedule', '일정'],
+      ...(cup ? [[cup, 'NBA컵 조별리그', '조 1위와 와일드카드가 8강에 오릅니다', 'standings/cup', 'NBA컵']] : []),
+      [c.deadline, '트레이드 마감', '이날 뒤로는 트레이드할 수 없습니다', 'trade', '트레이드'], [c.asg, '올스타전', '', 'awards', '시상·올스타'], [c.end, '정규시즌 종료', '', 'standings', '순위'],
+    ] : [
+      [c.draft, '드래프트', '새 얼굴을 뽑습니다', 'draft', '드래프트', ph === 'draft'],
+      [c.resign, '재계약 기간', exp ? `계약이 끝나는 선수 ${exp}명과 먼저 협상합니다` : '계약이 끝나는 우리 선수와 먼저 협상합니다', 'finance', '재정·계약', ph === 'resign'],
+      [c.fa, '자유계약 시장 개장', '다른 구단도 매일 선수를 데려갑니다', 'fa', '자유계약', ph === 'fa'],
+      [c.faEnd, '시장 마감과 새 시즌 준비', '계약과 능력치가 새 시즌으로 넘어갑니다', 'squad/growth', '성장'],
+    ];
+    const cur = rows.findIndex(r => r[5]);
+    return `<ol class="steps">${rows.map(([d, l, s, href, go], i) => { const n = U.dayDiff(G.date, d); return `<li class="${i < cur ? 'done' : i === cur ? 'now' : ''}"><i>${i < cur ? I('check', 'sm') : ''}</i><div><b>${l}</b>${s ? `<span class="small muted">${s}</span>` : ''}</div>${i === cur ? `<a class="btn sm pri" href="#/${href}">${go}</a>` : `<span class="small muted num">${U.fmtDateShort(d)}${n > 0 ? ` · ${n}일 뒤` : ''}</span>`}</li>`; }).join('')}</ol>`;
+  }
   // 이번 주: 이틀 전부터 여드레 뒤까지
   function weekStrip() {
     const G = G_(), days = Array.from({ length: App.isPhone() ? 7 : 11 }, (_, i) => U.addDays(G.date, i - (App.isPhone() ? 1 : 2)));
     const by = {}; for (const g of App.myGames()) by[g.date] = g;
     const nx = Season.nextUserGame(G); if (nx && nx.virtual) by[nx.date] = by[nx.date] || nx;
-    const ev = { [G.cal.deadline]: '트레이드 마감', [G.cal.asg]: '올스타전', [G.cal.open]: '개막' };
+    const ev = { [G.cal.deadline]: '트레이드 마감', [G.cal.asg]: '올스타전', [G.cal.open]: '개막', [G.cal.draft]: '드래프트', [G.cal.resign]: '재계약 기간', [G.cal.fa]: 'FA 시장 개장', [G.cal.faEnd]: 'FA 시장 마감' }, off = !['regular', 'playin', 'playoffs'].includes(G.phase);
     return `<div class="week">${days.map(d => {
       const g = by[d], wd = '일월화수목금토'[new Date(d + 'T12:00:00Z').getUTCDay()], opp = g && G.teams[g.h === G.userTid ? g.a : g.h];
-      const inner = g ? `<span class="wo">${App.vsMark(g, G.userTid)} ${App.tchip(opp)}</span>${g.played ? App.resHtml(g, G.userTid) : App.gameKind(g) ? `<span class="faint small">${esc(App.gameKind(g))}</span>` : `<span class="faint small">${App.siteTxt(g, G.userTid)}</span>`}` : ev[d] ? `<span class="small">${ev[d]}</span>` : '<span class="faint small">휴식</span>';
+      const inner = g ? `<span class="wo">${App.vsMark(g, G.userTid)} ${App.tchip(opp)}</span>${g.played ? App.resHtml(g, G.userTid) : App.gameKind(g) ? `<span class="faint small">${esc(App.gameKind(g))}</span>` : `<span class="faint small">${App.siteTxt(g, G.userTid)}</span>`}` : ev[d] ? `<span class="small"><b>${ev[d]}</b></span>` : `<span class="faint small">${off ? '-' : '휴식'}</span>`;
       const cell = `<b>${wd} <span class="num">${U.fmtDateShort(d)}</span></b>${inner}`;
       return g && g.played && G.games[g.gid] ? `<a class="wd ${d === G.date ? 'now' : ''}" href="#/game/${g.gid}">${cell}</a>` : `<div class="wd ${d === G.date ? 'now' : ''} ${g ? '' : 'off'}">${cell}</div>`;
     }).join('')}</div>`;
@@ -91,7 +111,7 @@
       ${nextMatch()}
       ${App.panel('할 일', todo.length ? `<div class="todo">${todo.slice(0, 7).map(x => `<a href="#/${x.href}" class="${x.lv}">${I(x.ic)}<span>${esc(x.txt)}</span>${I('right', 'sm')}</a>`).join('')}</div>` : App.empty('급한 일이 없습니다', '계속을 눌러 시간을 진행하세요'), { cls: 'm-todo', ic: 'check', r: `목표: ${esc((G.board.exp?.txt || '-').split(' — ')[0])}` })}
       ${App.panel('받은 편지함', G.inbox.slice(0, 7).map(m => msgRow(m, false)).join('') || App.empty('편지가 없습니다'), { cls: 'm-mail flush', ic: 'mail', r: App.more('inbox') })}
-      ${App.panel('이번 주', weekStrip(), { cls: 'm-week', ic: 'calendar', r: App.more('schedule/calendar', '달력') })}
+      ${G.phase === 'preseason' ? App.panel('시즌 주요 일정', steps(), { cls: 'm-week', ic: 'calendar', r: App.more('schedule/calendar', '달력') }) : App.panel('이번 주', weekStrip(), { cls: 'm-week', ic: 'calendar', r: App.more('schedule/calendar', '달력') })}
       ${App.panel(`${App.confName(t.conf)} 순위`, table, { cls: 'm-table', r: App.more('standings', '전체') })}
       ${leaders()}
       ${App.panel('최근 경기 점수 차', chart, { cls: 'm-flow', r: App.more('data/trend', '시즌 흐름') })}
@@ -115,7 +135,8 @@
     });
   }
   App.linkNames = linkNames;
-  const newsList = list => list.length ? `<div class="news">${list.map(n => `<div>${I(nIcon(n.type))}<span class="faint small num">${U.fmtDateShort(n.date)}</span><span>${linkNames(n.text)}</span></div>`).join('')}</div>` : App.empty('소식이 없습니다');
+  const newsList = list => list.length ? `<div class="news">${list.map(n => `<div>${I(nIcon(n.type))}<span class="faint small num">${U.fmtDateShort(n.date)}</span><span>${linkNames(App.plainTitle(n.text))}</span></div>`).join('')}</div>` : App.empty('소식이 없습니다');
+  App.newsList = newsList;
   S.news = () => {
     const G = G_(), f = App.ui.tabs.news || 'all', t = G.teams[G.userTid], mine = App.ui.tabs.newsMine === '1';
     const hit = n => (f === 'all' || n.type === f || (f === 'season' && ['season', 'team', 'champ', 'retire'].includes(n.type))) && (!mine || n.text.includes(t.ko) || n.text.includes(`${t.abbr} 받음`) || L.roster(G, t.tid).some(p => n.text.includes(p.name)));

@@ -4,7 +4,7 @@ require('./load.js');
 const { U, Ratings: R, Sim } = HM; const D = HM_DATA;
 
 const Y = +(process.argv[2] || 2010), G = +(process.argv[3] || 82);
-const env = Object.assign({}, D.seasons[Y].env);
+const env = Object.assign({ y: Y }, D.seasons[Y].env);
 const teams = {};
 for (const t of D.seasons[Y].teams) teams[t[0]] = { tid: t[0], name: t[1], abbr: t[0], players: [], real: t[5] / (t[5] + t[6]), srs: t[7], w: 0, l: 0, pf: 0, pa: 0 };
 for (const [pid, list] of Object.entries(D.snaps)) for (const s of list) if (s[0] === Y) {
@@ -17,7 +17,7 @@ for (const t of Object.values(teams)) { t.players.sort((a, b) => b.realMin - a.r
 // 리그 기준: 자동 로테이션 출전 시간으로 가중한 평균
 let so = 0, sd = 0, n = 0;
 for (const t of Object.values(teams)) {
-  const rot = Sim.autoRotation(t.players, false);
+  const rot = Sim.autoRotation(t.players, false, null, Y);
   for (const p of t.players) { const m = rot.minutes[p.pid] || 0; so += p.o * m; sd += p.d * m; n += m; }
 }
 env.lgO = so / n * 5; env.lgD = sd / n * 5;

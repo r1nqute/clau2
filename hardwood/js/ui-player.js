@@ -152,6 +152,8 @@
     const mine = p.stats.filter(l => l.po === po && l.gp).slice().sort((a, b) => a.s - b.s).map(l => ({ s: l.s, tid: l.tid, gp: l.gp, min: l.min, pts: l.pts, reb: l.orb + l.drb, ast: l.ast, stl: l.stl, blk: l.blk, fg: l.fga ? l.fgm / l.fga * 100 : null, tp: l.tpa ? l.tpm / l.tpa * 100 : null, ft: l.fta ? l.ftm / l.fta * 100 : null, rat: l.rat / l.gp }));
     return real.concat(mine);
   };
+  // 가장 최근 시즌 기록(이번 시즌에 뛰지 않았으면 지난 기록, 게임 시작 전이면 실제 기록)
+  App.lastLine = p => { const r = App.careerRows(p); return r.length ? r[r.length - 1] : null; };
   function career(p) {
     const G = G_(), po = App.ui.tabs.carPo === '1' ? 1 : 0, rows = App.careerRows(p, po), hasPo = p.stats.some(l => l.po && l.gp);
     const seg = `<div class="fbar">${App.seg('carPo', [[0, '정규시즌'], [1, '플레이오프']], po)}${po ? '<span class="small muted">플레이오프는 게임 속 기록만 있습니다</span>' : ''}</div>`;
