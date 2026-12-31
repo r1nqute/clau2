@@ -73,14 +73,16 @@ const env = {};
 for (let y = FIRST - 2; y <= LAST; y++) {
   const ts = tsum.filter(r => +r.season === y);
   const avg = f => ts.length ? ts.reduce((s, r) => s + num(r[f]), 0) / ts.length : 0;
-  let ft = 0, fta = 0, tp = 0, tpa = 0, p2 = 0, p2a = 0;
+  let ft = 0, fta = 0, tp = 0, tpa = 0, p2 = 0, p2a = 0, ast = 0, stl = 0, blk = 0;
+  const tg = ts.reduce((s, r) => s + num(r.w) + num(r.l), 0) || 1; // 팀 경기 수
   for (const [k, v] of T) if (+k.split('|')[0] === y) {
-    const r = v.row; ft += num(r.ft); fta += num(r.fta); tp += num(r.x3p); tpa += num(r.x3pa); p2 += num(r.x2p); p2a += num(r.x2pa);
+    const r = v.row; ft += num(r.ft); fta += num(r.fta); tp += num(r.x3p); tpa += num(r.x3pa); p2 += num(r.x2p); p2a += num(r.x2pa); ast += num(r.ast); stl += num(r.stl); blk += num(r.blk);
   }
   env[y] = {
     pace: +avg('pace').toFixed(1), ortg: +avg('o_rtg').toFixed(1), tov: +(avg('tov_percent') / 100).toFixed(3),
     orb: +(avg('orb_percent') / 100).toFixed(3), ftr: +avg('f_tr').toFixed(3), tpar: +avg('x3p_ar').toFixed(3),
     ftp: fta ? +(ft / fta).toFixed(3) : .75, tpp: tpa > 100 ? +(tp / tpa).toFixed(3) : 0, p2: p2a ? +(p2 / p2a).toFixed(3) : .48,
+    ast: +(ast / tg).toFixed(1), stl: +(stl / tg).toFixed(1), blk: +(blk / tg).toFixed(1), // 팀당 경기 평균
   };
 }
 

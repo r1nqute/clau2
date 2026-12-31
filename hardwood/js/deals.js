@@ -77,6 +77,7 @@
   // buyer가 seller의 선수 한 명을 노린다. 둘 다 이득이라고 보는 조합이 있으면 성사시킨다
   function deal(G, buyer, seller, want, skip) {
     const X = side(G, buyer.tid), Y = side(G, seller.tid);
+    X.fx.mx = []; Y.fx.mx = []; // 미드레벨 예외는 대개 자유계약에 남겨 둔다(연봉을 떠안는 거래에서만 쓴다)
     const cand = Y.ros.filter(want).map(p => {
       const star = p.ovr >= 86 ? 0.06 : p.ovr >= 82 ? 0.35 : 1; // 간판 선수는 좀처럼 나오지 않는다
       return { p, s: (times(AI.value(G, p, X.tid, { raw: true }), fitIn(X, p)) / Math.max(0.2, times(AI.giveValue(G, p, Y.tid), fitOut(Y, p)))) * star * (0.7 + Math.random() * 0.6) };
@@ -125,19 +126,21 @@
   // 연봉을 덜어 내려는 구단이 캡 여유나 트레이드 예외가 있는 구단에 선수를 넘긴다. 떠안는 대가로 지명권·현금을 얹는다
   // 받는 쪽 로스터가 15명이면 최저 연봉 선수 한 명을 돌려보낸다. only: 이 구단들에만 제안(성사시키지 않고 제안만 돌려준다)
   function dump(G, skip, only) {
-    const cy = AI.capYear(G), cap = F.cap(cy);
-    const over = G.teams.filter(t => t.tid !== G.userTid).map(t => ({ t, by: F.payroll(G, t.tid, cy) - Math.min(F.payLimit(G, t.tid, cy), F.hasTax(cy) ? F.taxLine(cy) * 1.02 : Infinity) })).filter(x => x.by > cap * 0.008);
+    const cy = AI.capYear(G), cap = F.cap(cy), tax = F.hasTax(cy) ? F.taxLine(cy) : Infinity;
+    // 사치세는 시즌이 끝날 때의 연봉으로 매기므로, 조금 넘은 구단은 마감 직전에 선 아래로 내려가려 한다
+    const near = G.phase === 'regular' && U.dayDiff(G.date, G.cal.deadline) <= 12, lim = near ? 1 : 1.02;
+    const over = G.teams.filter(t => t.tid !== G.userTid).map(t => { const pay = F.payroll(G, t.tid, cy); return { t, by: pay - Math.min(F.payLimit(G, t.tid, cy), tax * lim), just: near && pay > tax && pay < tax + cap * 0.06 }; }).filter(x => x.by > (near ? 0 : cap * 0.008));
     if (!over.length) return null;
-    const X = side(G, pickTeam(over, x => x.by).t.tid);
+    const X = side(G, pickTeam(over, x => x.by + (x.just ? cap * 0.08 : 0)).t.tid);
     const cand = X.ros.filter(p => !skip(p) && p.ovr < 84 && amt(p) > cap * 0.019 && !p.contract.rookie).map(p => ({ p, g: AI.giveValue(G, p, X.tid) }))
-      .map(c => Object.assign(c, { s: AI.taxCost(G, X.tid, X.pay, X.pay - amt(c.p)) * -1 + amt(c.p) / cap * 2.5 - c.g })).filter(c => c.s > 0.12).sort((a, b) => b.s - a.s).slice(0, 4);
+      .map(c => Object.assign(c, { s: AI.taxCost(G, X.tid, X.pay, X.pay - amt(c.p)) * -1 + amt(c.p) / cap * 2.5 - c.g + (X.pay > tax && X.pay - amt(c.p) <= tax ? 0.35 : 0) })).filter(c => c.s > 0.12).sort((a, b) => b.s - a.s).slice(0, 4);
     if (!cand.length) return null;
     const sets = pickSets(G, X.tid, 1), to = U.shuffle((only || G.teams.filter(t => t.tid !== G.userTid && t.tid !== X.tid)).slice());
     for (const c of cand) for (const t of to) {
       const Y = side(G, t.tid);
       const q = Y.n > 14 ? Y.ros.filter(x => !skip(x) && x.ovr < 72 && amt(x) < F.minSal(cy) * 2.2).sort((a, b) => AI.value(G, a, t.tid) - AI.value(G, b, t.tid))[0] : null, bk = q ? [amt(q)] : [];
       if (Y.n > 14 && !q || !q && X.n < 13) continue;
-      if (!F.fits(Y.fx, bk, [amt(c.p)]).ok || Y.pay + amt(c.p) - (bk[0] || 0) > F.payLimit(G, t.tid, cy)) continue;
+      if (!F.fits(Y.fx, bk, [amt(c.p)], false, [c.p.contract.exp - cy + 1]).ok || Y.pay + amt(c.p) - (bk[0] || 0) > F.payLimit(G, t.tid, cy)) continue;
       const need = 0.22 - AI.value(G, c.p, t.tid, { raw: true }) + (q ? AI.giveValue(G, q, t.tid) : 0);
       const pay = sets.map(ks => ({ ks, x: U.sum(ks.map(k => AI.pickValue(G, k, X.tid))), y: U.sum(ks.map(k => AI.pickValue(G, k, t.tid))) })).filter(q => q.y >= need && q.x < c.s).sort((a, b) => a.x - b.x)[0];
       if (!pay) continue;
@@ -161,9 +164,9 @@
     else if (G.phase === 'draft') mean = 6;
     mean *= G.season >= 2015 ? 1.8 : 1.5; // 요즘은 한 해에 마흔 건 안팎, 예전에는 서른 건 안팎이 성사됐다
     // 연봉을 덜어 내는 거래는 시장이 열린 동안 꾸준히 나온다
-    if (Math.random() < (G.phase === 'fa' ? 0.4 : 0.05)) { const o = dump(G, p => within(p.signedDate, G.date, 60)); if (o) return [o]; }
+    const out = [], rush = G.phase === 'regular' && U.dayDiff(G.date, G.cal.deadline) <= 12;
+    for (let i = rush ? 2 : 1; i > 0; i--) if (Math.random() < (G.phase === 'fa' ? 0.4 : rush ? 0.6 : 0.05)) { const o = dump(G, p => within(p.signedDate, G.date, 60)); if (o) { out.push(o); if (!rush) return out; } }
     let n = Math.floor(mean) + (Math.random() < mean % 1 ? 1 : 0);
-    const out = [];
     while (n-- > 0) { const o = aiTrade(G); if (o) out.push(o); }
     return out;
   }
@@ -172,7 +175,7 @@
   function offerToUser(G) {
     const user = G.userTid, me = side(G, user);
     // 캡 여유나 큰 트레이드 예외가 있으면, 연봉을 덜려는 구단이 대가를 얹어 선수를 떠넘기려 한다
-    if ((me.cap - me.pay > me.cap * 0.03 || me.fx.tpe.some(e => e.a > me.cap * 0.03)) && Math.random() < 0.4) { const o = dump(G, () => false, [G.teams[user]]); if (o) return o; }
+    if (Math.random() < (me.cap - me.pay > me.cap * 0.03 || me.fx.tpe.some(e => e.a > me.cap * 0.03) ? 0.4 : me.fx.mx.some(e => e.a > me.cap * 0.03) ? 0.15 : 0)) { const o = dump(G, () => false, [G.teams[user]]); if (o) return o; }
     const mine = me.ros.filter(p => p.ovr >= 71 && !(p.injury && p.injury.days > 30) && !within(p.signedDate, G.date, 45));
     if (!mine.length) return null;
     for (let tries = 0; tries < 5; tries++) {

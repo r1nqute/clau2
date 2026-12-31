@@ -14,6 +14,58 @@
   const LOAD = 1.6, SHARE = 1.2, FTR = 1.12;
   const BLK = { rim: 0.17, mid: 0.07, three: 0.02 };
   const ASTB = { rim: 0.47, mid: 0.52, three: 0.78 };
+  // 능력치는 그 시즌 선수들 사이의 백분위 눈금이다. 같은 눈금이 실제로 36분에 몇 개였는지로 되돌려 리바운드·스틸·블록·어시스트를 나눈다.
+  // 앞은 1990년대까지, 뒤는 2015년 이후의 실제 기록에서 잰 값
+  const QX = [18, 22, 30, 38, 46, 54, 62, 69, 75, 81, 86, 89, 92, 94, 95, 96, 99];
+  const Q36 = {
+    orb: [[.45, .54, .81, 1.11, 1.49, 1.91, 2.29, 2.62, 2.89, 3.12, 3.38, 3.66, 3.95, 4.18, 4.83, 5.8, 6.9], [.33, .39, .58, .72, .90, 1.07, 1.36, 1.73, 2.22, 2.72, 3.23, 3.69, 4.10, 4.54, 5.3, 5.9, 6.9]],
+    drb: [[1.55, 1.78, 2.25, 2.62, 3.04, 3.61, 4.35, 5.11, 5.70, 6.18, 6.64, 7.04, 7.60, 8.1, 8.5, 9.7, 11.2], [2.2, 2.51, 3.09, 3.50, 3.90, 4.28, 4.85, 5.44, 6.06, 6.62, 7.20, 7.86, 8.70, 9.5, 10.3, 11.3, 12.8]],
+    stl: [[.48, .55, .74, .89, 1.00, 1.13, 1.27, 1.41, 1.55, 1.70, 1.85, 2.03, 2.28, 2.46, 2.74, 3.18, 3.6], [.50, .57, .74, .85, .95, 1.05, 1.15, 1.24, 1.35, 1.46, 1.62, 1.73, 1.90, 2.08, 2.29, 2.64, 3.0]],
+    blk: [[.06, .08, .17, .24, .33, .45, .60, .76, .98, 1.24, 1.56, 1.88, 2.35, 2.8, 3.56, 4.85, 6.0], [.09, .13, .23, .31, .41, .49, .62, .75, .94, 1.17, 1.44, 1.70, 2.03, 2.35, 2.87, 3.56, 4.4]],
+    pss: [[.90, 1.05, 1.45, 1.85, 2.25, 2.63, 3.07, 3.72, 4.39, 5.39, 6.30, 7.23, 8.30, 8.97, 10.5, 12.1, 13.5], [1.0, 1.14, 1.57, 1.85, 2.20, 2.55, 3.09, 3.78, 4.51, 5.36, 6.25, 7.25, 8.35, 9.1, 10.4, 10.9, 12.0]],
+  };
+  const QAVG = { stl: [1.30, 1.16], blk: [.79, .72], pss: [3.74, 3.74], rim: [.36, .46] }; // 리그 평균 선수(기준을 모를 때)
+  // 한 선수가 기록을 나눠 갖는 몫. 어시스트는 자기 슛에는 줄 수 없으므로 공을 많이 던지는 선수의 몫을 그만큼 키운다.
+  const weightsOf = (p, m) => {
+    const orb = q36('orb', p.a.orb, m), drb = q36('drb', p.a.drb, m), ex = 1 + 0.1 * m;
+    return { orb: Math.pow(orb, ex), drb: Math.pow(drb, ex), stl: q36('stl', p.a.stl, m), blk: q36('blk', p.a.blk, m), pss: q36('pss', p.a.pss, m) * 0.8 / (1 - clamp(p.t.usg, 0.08, 0.4)) };
+  };
+  const eraMix = y => clamp(((y || 2020) - 1998) / 17, 0, 1);
+  const mixOf = (v, m) => v[0] + (v[1] - v[0]) * m;
+  function q36(k, v, m) {
+    let i = 1; while (i < QX.length - 1 && v > QX[i]) i++;
+    const f = clamp((v - QX[i - 1]) / (QX[i] - QX[i - 1]), 0, 1), [A, B] = Q36[k];
+    return mixOf([A[i - 1] + (A[i] - A[i - 1]) * f, B[i - 1] + (B[i] - B[i - 1]) * f], m);
+  }
+  // 리그 평균(출전 시간 가중). o·d는 공헌도 기준점, q는 스틸·블록·어시스트 비율과 골밑 슛 비중의 기준
+  function leagueBase(rosters, y) {
+    const m = eraMix(y), s = { o: 0, d: 0, stl: 0, blk: 0, pss: 0, rim: 0 }; let n = 0, n2 = 0;
+    for (const ps of rosters) {
+      const rot = autoRotation(ps, false, null, y);
+      for (const p of ps) {
+        const w = rot.minutes[p.pid] || 0; if (!w) continue;
+        const w2 = w * p.t.usg * (1 - p.t.r3);
+        n += w; n2 += w2; s.o += p.o * w; s.d += p.d * w; s.rim += p.t.rim * w2;
+        for (const k of ['stl', 'blk', 'pss']) s[k] += q36(k, p.a[k], m) * w;
+      }
+    }
+    const r3 = v => Math.round(v * 1000) / 1000;
+    return { o: s.o / (n || 1) * 5, d: s.d / (n || 1) * 5, q: { stl: r3(s.stl / (n || 1)), blk: r3(s.blk / (n || 1)), pss: r3(s.pss / (n || 1)), rim: r3(s.rim / (n2 || 1)) } };
+  }
+  // 리그 전체의 어시스트·스틸·블록 수가 그 시즌 기록과 맞게 하는 계수
+  function ratesOf(e) {
+    const m = eraMix(e.y), Q = e.lgQ || {}, q = k => Q[k] || mixOf(QAVG[k], m);
+    const tp = e.tpp > 0 ? e.tpar || 0 : 0, p2 = e.p2 || 0.5, pace = e.pace || 98, b = BASE(e), ri = clamp(q('rim'), 0.2, 0.8);
+    const dl = p2 - ri * b.rim - (1 - ri) * b.mid, pr = b.rim + dl, pm = b.mid + dl; // 골밑·중거리의 평균 성공률
+    const m2 = p2 * (1 - tp), m3 = (e.tpp || 0) * tp;
+    const fga = (e.ortg || 108) * pace / 100 / (2 * m2 + 3 * m3 + (e.ftp || 0.76) * (e.ftr || 0.3)), to = (e.tov || 0.135) * pace * 1.08;
+    return {
+      m,
+      stl: (e.stl || to * 0.56) / to / (5 * q('stl')),
+      blk: (e.blk || fga * 0.057) / (fga * ((1 - tp) * (ri * (1 - pr) * BLK.rim + (1 - ri) * (1 - pm) * BLK.mid) + (tp - m3) * BLK.three)) / (5 * q('blk')) * 1.08, // 파울로 끝난 슛은 블록이 될 수 없다
+      ast: (e.ast || fga * 0.29) / (fga * ((1 - tp) * (ri * pr * ASTB.rim + (1 - ri) * pm * ASTB.mid) + m3 * ASTB.three)) / (4 * q('pss')) * 1.03,
+    };
+  }
   // 선수별 지시 -1 / 0 / +1: 공격 비중, 3점 시도, 돌파
   const NOINS = {}, USE_K = [0.68, 1, 1.4], THREE_K = [0.6, 1, 1.35], DRIVE_K = [0.72, 1, 1.32];
 
@@ -116,6 +168,7 @@
     // opt: { home:{tid,name,abbr,players,tactics,rotation}, away:{...}, env, playoffs, live, hca }
     constructor(opt) {
       this.env = opt.env;
+      this.k = ratesOf(opt.env);
       this.playoffs = !!opt.playoffs;
       this.live = !!opt.live;
       this.hca = opt.hca ?? 3;
@@ -172,6 +225,7 @@
       const roster = avail.map(p => ({
         p, side, nm: p.name, pp: slotPos[p.pid] || p.pos, min: 0, energy: 1, fouls: 0, out: false, onCourt: false, starter: starters.includes(p.pid),
         target: minutes[p.pid] || 0, ins: ins[p.pid] || null,
+        w: weightsOf(p, this.k.m),
         s: { pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, orb: 0, drb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0, pm: 0 },
       }));
       const court = roster.filter(r => r.starter).slice(0, 5);
@@ -386,7 +440,7 @@
         const r = So[i], a = r.p.a, t = r.p.t;
         const mdef = Sd[i] || Sd[0];
         const I = r.ins || NOINS;
-        let u = Math.pow(t.usg, star ? 1.75 : motion ? 0.85 : SHARE) * (0.6 + 0.4 * r.energy) * USE_K[(I.u || 0) + 1];
+        let u = Math.pow(t.usg, star ? 1.45 : motion ? 1.02 : SHARE) * (0.6 + 0.4 * r.energy) * USE_K[(I.u || 0) + 1];
         usum += u;
         let s3 = t.r3 * f3 * THREE_K[(I.t || 0) + 1]; if (e.tpp === 0) s3 = 0;
         s3 = clamp(s3, 0, 0.92);
@@ -457,10 +511,9 @@
       if (Math.random() < (n ? tov * 0.6 : tov)) {
         const row = U.wpick(rows, rows.map(x => x.u * (130 - x.r.p.a.hdl)));
         const r = row.r; r.s.tov++;
-        const avgStl = D.reduce((s, x) => s + x.p.a.stl, 0) / D.length;
         let st = null;
-        if (Math.random() < 0.5 * avgStl / 58) {
-          st = U.wpick(D, D.map(x => Math.pow(x.p.a.stl, 2.5)));
+        if (Math.random() < clamp(this.k.stl * D.reduce((s, x) => s + x.w.stl, 0), 0.2, 0.9)) {
+          st = U.wpick(D, D.map(x => x.w.stl));
           st.s.stl++;
           this.say(off.side, `${r.nm} 턴오버 (스틸: ${st.nm})`, 'tov');
         } else this.say(off.side, `${r.nm} 턴오버`, 'tov');
@@ -495,11 +548,10 @@
         if (type === 'rim') off.st.pitp += 2;
         // 어시스트
         const others = O.filter(x => x !== r);
-        const top2 = others.map(x => x.p.a.pss).sort((a, b) => b - a).slice(0, 2);
-        const pAst = clamp(ASTB[type] + ((top2[0] + (top2[1] || 0)) / 2 - 60) / 40 * 0.12 + (off.tac.focus === 'motion' ? 0.06 : 0) - (n ? 0.25 : 0), 0.05, 0.95);
+        const pAst = clamp(ASTB[type] * this.k.ast * others.reduce((s, x) => s + x.w.pss, 0) + (off.tac.focus === 'motion' ? 0.06 : 0) - (n ? 0.25 : 0), 0.05, 0.95);
         let ast = null;
         if (others.length && Math.random() < pAst) {
-          ast = U.wpick(others, others.map(x => Math.pow(x.p.a.pss, 3) * (0.5 + x.p.t.usg)));
+          ast = U.wpick(others, others.map(x => Math.pow(x.w.pss, 1.12)));
           ast.s.ast++;
         }
         const dunk = type === 'rim' && r.p.a.ath > 72 && r.p.hgt >= 198 && Math.random() < 0.45;
@@ -526,9 +578,8 @@
       r.s.fga++; if (type === 'three') r.s.tpa++;
       // 블록
       let blocked = false;
-      const topBlk = Math.max(...D.map(x => x.p.a.blk));
-      if (Math.random() < BLK[type] * Math.pow(topBlk / 70, 1.2)) {
-        const b = U.wpick(D, D.map(x => Math.pow(x.p.a.blk, 2.5)));
+      if (Math.random() < Math.min(0.6, BLK[type] * this.k.blk * D.reduce((s, x) => s + x.w.blk, 0))) {
+        const b = U.wpick(D, D.map(x => Math.pow(x.w.blk, 1.08)));
         b.s.blk++; blocked = b;
         this.say(def.side, `${b.nm} 블록! (${r.nm}의 ${type === 'three' ? '3점슛' : '슛'})`, 'block');
       } else if (this.live) {
@@ -541,16 +592,16 @@
     rebound(off, def, rows, lam, tov, oreb, n) {
       const O = off.court, D = def.court;
       if (Math.random() < oreb && n < 3) {
-        const rb = U.wpick(O, O.map(x => Math.pow(x.p.a.orb, 1.1) * Math.pow(x.p.hgt / 200, 1.5)));
-        if (Math.random() < 0.9) rb.s.orb++;
+        const rb = U.wpick(O, O.map(x => x.w.orb));
+        if (Math.random() < 0.93) rb.s.orb++;
         this.rec({ t: 'reb', side: off.side, pid: rb.p.pid, off: true });
         this.say(off.side, `${rb.nm} 공격 리바운드`, 'oreb');
         this.tick(Math.min(this.clock, 2 + Math.random() * 4));
         if (this.clock <= 0) return;
         this.cycle(off, def, rows, lam, tov, oreb, n + 1);
       } else {
-        const rb = U.wpick(D, D.map(x => Math.pow(x.p.a.drb, 1.1) * Math.pow(x.p.hgt / 200, 1.5)));
-        if (Math.random() < 0.87) rb.s.drb++;
+        const rb = U.wpick(D, D.map(x => x.w.drb));
+        if (Math.random() < 0.905) rb.s.drb++;
         this.rec({ t: 'reb', side: def.side, pid: rb.p.pid, off: false });
       }
     }
@@ -569,14 +620,14 @@
       if (!liveBall || last) return false;
       // 마지막 자유투 실패: 리바운드 다툼
       if (Math.random() < 0.12) {
-        const rb = U.wpick(off.court, off.court.map(x => Math.pow(x.p.a.orb, 1.1) * Math.pow(x.p.hgt / 200, 1.5)));
+        const rb = U.wpick(off.court, off.court.map(x => x.w.orb));
         rb.s.orb++;
         this.rec({ t: 'reb', side: off.side, pid: rb.p.pid, off: true });
         this.say(off.side, `${rb.nm} 공격 리바운드`, 'oreb');
         return true;
       }
-      const rb = U.wpick(def.court, def.court.map(x => Math.pow(x.p.a.drb, 1.1) * Math.pow(x.p.hgt / 200, 1.5)));
-      if (Math.random() < 0.87) rb.s.drb++;
+      const rb = U.wpick(def.court, def.court.map(x => x.w.drb));
+      if (Math.random() < 0.905) rb.s.drb++;
       this.rec({ t: 'reb', side: def.side, pid: rb.p.pid, off: false });
       return false;
     }
@@ -688,5 +739,5 @@
     return clamp(6.0 + gmsc / 9 + (s.pm || 0) / 50 - (perMin < 8 ? 0.2 : 0), 3.5, 10);
   }
 
-  HM.Sim = { Game, autoRotation, rating, shortName, tacticTermFor, instrTermFor };
+  HM.Sim = { Game, autoRotation, leagueBase, rating, shortName, tacticTermFor, instrTermFor };
 })();

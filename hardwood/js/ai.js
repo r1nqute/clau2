@@ -122,7 +122,7 @@
   // 한쪽에서 본 돈의 흐름
   function money(G, o, tid) {
     const A = tid === o.a, out = (A ? o.ap : o.bp).map(id => G.players[id]).filter(Boolean), inn = (A ? o.bp : o.ap).map(id => G.players[id]).filter(Boolean), T = F.side(G, tid);
-    const r = F.fits(T, out.map(p => salOf(G, p)), inn.map(p => salOf(G, p)));
+    const r = F.fits(T, out.map(p => salOf(G, p)), inn.map(p => salOf(G, p)), false, inn.map(p => p.contract ? p.contract.exp - T.y + 1 : 1));
     r.T = T; r.send = (A ? o.ac : o.bc) || 0; r.recv = (A ? o.bc : o.ac) || 0;
     r.taxNow = F.taxFor(G, tid, T.y, T.pay); r.taxNext = F.taxFor(G, tid, T.y, r.after);
     return r;
@@ -346,6 +346,8 @@
     }
   }
 
+  // 사치세선 바로 아래의 구단은 최저 연봉 계약으로도 선을 넘지 않으려 한다. 이미 넘었으면 우승을 노리는 구단만 더 쓴다
+  const dodges = (G, t, pay, add) => { const cy = capYear(G); return F.hasTax(cy) && t.strategy !== 'contend' && pay + add > F.taxLine(cy); };
   // AI 팀들이 자유계약 선수와 계약(하루치). 좋은 선수부터 자기에게 맞는 팀을 고른다.
   function faDay(G, intensity = 1, includeUser = false) {
     const cy = capYear(G);
@@ -372,7 +374,7 @@
         const own = p.lastTid === t.tid;
         let how = false, yrs = ask.yrs;
         for (; yrs >= 1 && !how; yrs--) how = canSign(G, t.tid, ask.amt, own, { yp: p.yearsPro, yrs, pay: payOf[t.tid], pid: p.pid });
-        if (!how) continue;
+        if (!how || t.tid !== G.userTid && n >= 13 && how === 'min' && dodges(G, t, payOf[t.tid], ask.amt)) continue;
         yrs++;
         cands.push({ t, amt: ask.amt, yrs, how, s: offerScore(G, p, t.tid, ask.amt, yrs) + Math.random() * 0.1, full });
       }
@@ -410,6 +412,7 @@
       const floor = full ? out.ovr + 3 : (ps[2] || ps[0]).ovr, at = pos => ps.filter(x => x.pos === pos).length;
       const p = pool.filter(x => x.ovr >= floor && x.lastTid !== t.tid).sort((a, b) => (b.ovr - at(b.pos) * 1.2) - (a.ovr - at(a.pos) * 1.2))[0];
       if (!p) continue;
+      if (dodges(G, t, payroll(G, t.tid), min(p))) continue;
       const how = canSign(G, t.tid, min(p), false, { yp: p.yearsPro, yrs: 1, pid: p.pid }); if (!how) continue;
       if (full) release(G, out, 'waive');
       sign(G, p, t.tid, min(p), 1, { tool: how });
@@ -485,7 +488,7 @@
     if (!ps.length) return;
     const avg = k => U.avg(ps.map(p => p.a[k]));
     const tac = { pace: 1, focus: 'bal', def: 'man', reb: 'bal' };
-    if (ps[0].ovr >= 91 && ps[0].ovr - (ps[1]?.ovr || 0) >= 6) tac.focus = 'star';
+    if (ps[0].ovr >= 91 && ps[0].ovr - (ps[1]?.ovr || 0) >= 6 && ps[0].t.usg < 0.28) tac.focus = 'star'; // 이미 공을 독차지하는 에이스에게 더 몰지는 않는다
     else if (avg('tp') >= 66 && G.season >= 1995) tac.focus = 'out';
     else if (avg('ins') >= 68) tac.focus = 'in';
     else if (avg('pss') >= 66) tac.focus = 'motion';

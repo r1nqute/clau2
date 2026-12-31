@@ -265,14 +265,18 @@
     : y >= 2024 ? (tight ? `1차 에이프런을 넘는 팀은 보내는 연봉의 ${y === 2024 ? 110 : 100}%까지만 받을 수 있습니다` : '보내는 연봉의 200%(적을 때)에서 125%(많을 때)까지 받을 수 있습니다')
       : y >= 2018 ? '보내는 연봉의 175%(적을 때)에서 125%(많을 때)까지, 사치세 팀은 125%까지' : y >= 2012 ? '보내는 연봉의 150%(적을 때)에서 125%(많을 때)까지, 사치세 팀은 125%까지' : `보내는 연봉의 ${y >= 2006 ? 125 : 115}%까지`;
   // 한 팀의 지금 형편(트레이드 검사용)
+  const MXK = ['nt', 'room', 'bae'];
   function side(G, tid, y = capYear(G)) {
-    const t = G.teams[tid], x = exc(G, tid, y), b = tid === G.userTid ? budget(G) : null;
-    return { tid, y, pay: payroll(G, tid, y), cap: cap(y), tax: taxLine(y), a1: apron1(y), a2: apron2(y), hard: x.hard, tpe: t.tpe, bud: b && b.y === y ? b.pay : undefined };
+    const t = G.teams[tid], x = exc(G, tid, y), b = tid === G.userTid ? budget(G) : null, pay = payroll(G, tid, y);
+    // 2024-25부터는 미드레벨·바이애뉴얼·룸 예외로도 트레이드 선수를 받는다(올해 연봉과 남은 기간이 예외 한도 안일 때)
+    const mx = y >= 2025 ? tools(G, tid, pay).filter(e => MXK.includes(e.k) && e.left > 0).map(e => ({ k: e.k, a: e.left, n: e.yrs, name: e.name })).sort((p, q) => p.a - q.a) : [];
+    return { tid, y, pay, cap: cap(y), tax: taxLine(y), a1: apron1(y), a2: apron2(y), hard: x.hard, tpe: t.tpe, mx, bud: b && b.y === y ? b.pay : undefined };
   }
   const sum = a => { let s = 0; for (const v of a) s += v; return s; };
   const max0 = a => { let m = 0; for (const v of a) if (v > m) m = v; return m; };
   // outs/ins: 연봉 배열. 규정에 맞는지, 어떤 방법으로 받는지, 새 트레이드 예외가 생기는지
-  function fits(T, outs, ins, noTpe) {
+  // yrs: 받는 선수들의 남은 계약 연수(예외 조항으로 받을 때의 기간 제한)
+  function fits(T, outs, ins, noTpe, yrs) {
     const y = T.y, out = sum(outs), inn = sum(ins), after = T.pay - out + inn, r = { ok: true, out, inn, after, how: 'match', use: [], make: 0, max: Infinity, code: '' };
     const bad = code => { r.ok = false; r.code = code; return r; };
     if (inn > out) {
@@ -286,19 +290,20 @@
     r.max = matchMax(y, out, tight, after > T.tax);
     if (inn > r.max) {
       // 트레이드 예외로 받을 수 있는 선수를 뺀 나머지가 맞으면 된다
-      const pad = y >= 2024 && !tight ? 250 : 100, list = noTpe ? [] : T.tpe.filter(e => !tight || e.u >= `${y}-07-01`).map(e => ({ e, left: e.a + pad }));
+      const pad = y >= 2024 && !tight ? 250 : 100, list = noTpe ? [] : T.tpe.filter(e => !tight || e.u >= `${y}-07-01`).map(e => ({ e, left: e.a + pad })).concat(tight || !T.mx ? [] : T.mx.map(e => ({ e, left: e.a, n: e.n })));
       let best = null;
       const go = (i, rest, used) => {
         if (best && used.length >= best.length) return;
         if (rest <= r.max) { best = used.slice(); return; }
         if (i >= order.length) return;
-        for (const c of list) if (c.left >= order[i]) { c.left -= order[i]; used.push({ e: c.e, amt: order[i] }); go(i + 1, rest - order[i], used); used.pop(); c.left += order[i]; }
+        const v = order[i].v;
+        for (const c of list) if (c.left >= v && (!c.n || order[i].n <= c.n)) { c.left -= v; used.push({ e: c.e, amt: v }); go(i + 1, rest - v, used); used.pop(); c.left += v; }
         go(i + 1, rest, used);
       };
-      const order = ins.slice().sort((a, b) => b - a);
+      const order = ins.map((v, i) => ({ v, n: yrs && yrs[i] || 1 })).sort((a, b) => b.v - a.v);
       if (list.length) go(0, inn, []);
       if (!best) return bad('sal');
-      r.use = best; r.how = 'tpe';
+      r.use = best; r.how = best.some(u => u.e.k) ? 'exc' : 'tpe';
     }
     const matched = inn - sum(r.use.map(u => u.amt));
     if (matched < out && T.pay > T.cap) { const m = Math.min(out - matched, big); if (m >= T.cap * 0.0005) r.make = Math.round(m); }
@@ -328,18 +333,21 @@
     if (recv > 0 && x.recv + recv > lim) return `이번 시즌 받을 수 있는 현금 한도(${U.money(lim)})를 넘습니다. 남은 한도 ${U.money(lim - x.recv)}`;
     return '';
   }
+  // 이 트레이드로 새로 걸리는 하드캡(1: 1차 에이프런, 2: 2차 에이프런, 0: 없음)
+  function hardNew(T, r, send) {
+    if (T.y < 2024 || T.hard === 1) return 0;
+    const one = r.how !== 'cap' && r.how !== 'free' && (r.inn > r.out && r.how === 'match' || r.use.some(u => u.e.k ? u.e.k !== 'room' : u.e.u < `${T.y}-07-01`));
+    return one ? 1 : send && T.y >= 2025 && !T.hard ? 2 : 0;
+  }
   // 트레이드 뒤 돈 정리: 예외 사용·생성, 현금, 하드캡
   function settleTrade(G, tid, r, send, recv, outNames) {
-    const y = capYear(G), t = G.teams[tid], x = exc(G, tid, y), res = { made: 0, used: 0 };
-    for (const u of r.use) { u.e.a = Math.max(0, u.e.a - u.amt); res.used += u.amt; }
-    if (y >= 2024 && r.how !== 'cap' && r.how !== 'free') {
-      if (r.inn > r.out && r.how === 'match') x.hard = 1;
-      if (r.use.some(u => u.e.u < `${y}-07-01`)) x.hard = 1;
-    }
+    const y = capYear(G), t = G.teams[tid], x = exc(G, tid, y), res = { made: 0, used: 0 }, hard = hardNew({ y, hard: x.hard }, r, send);
+    for (const u of r.use) { if (u.e.k) useTool(G, tid, u.e.k, u.amt); else u.e.a = Math.max(0, u.e.a - u.amt); res.used += u.amt; }
+    if (hard) x.hard = hard;
     if (r.make && hasCap(y)) { t.tpe.push({ a: r.make, u: U.addDays(G.date, 365), n: outNames }); res.made = r.make; if (t.tpe.length > 14) t.tpe.sort((a, b) => b.a - a.a).length = 14; }
     // 캡 여유로만 받을 수 있던 트레이드: 그 팀은 이제 캡 여유를 쓰는 팀이다(예외 조항은 포기한 것으로 본다)
     if (r.how === 'cap' && y >= 1999 && !x.under && !x.nt && !x.tp && !x.bae && r.inn > matchMax(y, r.out, false, false)) { x.under = true; t.tpe = []; }
-    if (send) { x.sent += send; t.cash = (t.cash || 0) - send; if (y >= 2025 && !x.hard) x.hard = 2; }
+    if (send) { x.sent += send; t.cash = (t.cash || 0) - send; }
     if (recv) { x.recv += recv; t.cash = (t.cash || 0) + recv; }
     if (tid === G.userTid) { const b = budget(G); b.cash = Math.max(0, b.cash - send + recv); }
     return res;
@@ -394,7 +402,7 @@
   function payLimit(G, tid, y = capYear(G)) {
     if (tid === G.userTid) { const b = budget(G); return b.y === y ? b.pay : lines(y)[2].v; }
     const t = G.teams[tid], i = t.strategy === 'contend' ? (t.pop >= 0.7 ? 4 : 3) : t.strategy === 'rebuild' ? 1 : 2;
-    return lines(y)[i].v;
+    return lines(y)[i].v - (i === 2 && hasTax(y) ? 2 * minSal(y, 3) : 0); // 사치세를 내지 않으려는 구단은 최저 연봉 두 명 몫을 남겨 둔다
   }
   // 증액 요청이 받아들여질 가능성: 성적, 신뢰도, 시장 크기, 이미 받은 예산
   function askChance(G, kind) {
@@ -454,6 +462,6 @@
     cap, hasCap, hasTax, minSal, maxSal, taxLine, apron1, apron2, mle, mleName, tpMle, roomMle, bae, cashLimit, cashMin, floorPay, raise, maxYears, shareFor, marketValue,
     makeContract, salAt, optAt, sync, totalOf, rookieDeal, secondDeal, rookieScale, payroll, deadMoney, capYear, repeater, taxRows, taxBill, taxFor,
     exc, tools, toolFor, useTool, toolName, matchMax, matchRows, matchTxt, matchNeed, side, fits, whyTxt, cashErr, settleTrade, cashValue,
-    lines, setBudget, reviewBudget, coverBudget, hardRoom, budget, payLimit, askChance, askBudget, shiftRange, shiftBudget, ledger, market,
+    lines, setBudget, reviewBudget, coverBudget, hardNew, hardRoom, budget, payLimit, askChance, askBudget, shiftRange, shiftBudget, ledger, market,
   };
 })();

@@ -220,7 +220,8 @@
     // 트레이드
     const tr = F.matchRows(y).map(([a, b]) => `<tr><td>${a}</td><td class="r"><b>${b}</b></td></tr>`).join('');
     const cashL = F.cashLimit(y), trT = `<table class="t"><thead><tr><th>캡을 넘는 구단이 보내는 연봉</th><th class="r">받을 수 있는 연봉</th></tr></thead><tbody>${tr}</tbody></table><ul class="plain small" style="padding:4px 10px 8px">
-      <li>받은 뒤에도 캡 아래인 구단은 연봉을 맞추지 않아도 됩니다.</li><li>보낸 연봉이 더 많으면 그 차이만큼 <b>트레이드 예외</b>가 생겨 1년 동안 선수 한 명씩 받을 때 쓸 수 있습니다. 예외끼리는 합칠 수 없습니다.</li>
+      <li>받은 뒤에도 캡 아래인 구단은 연봉을 맞추지 않아도 됩니다.</li><li>보낸 연봉이 더 많으면 그 차이만큼 <b>트레이드 예외</b>가 생겨 1년 동안 선수 한 명씩 받을 때 쓸 수 있습니다. 예외끼리는 합칠 수 없습니다.</li>${y >= 2025 ? `
+      <li>자유계약에 쓰는 <b>미드레벨(4년)·룸(3년)·바이애뉴얼(2년) 예외</b>로도 선수를 보내지 않고 받을 수 있습니다. 올해 연봉이 남은 예외 안이고 남은 계약이 그 기간 안이어야 합니다. 사치세 팀 미드레벨은 안 됩니다.</li>` : ''}
       <li>현금은 한 시즌에 <b>${mx(cashL)}</b>까지 보낼 수 있고, 받는 것도 따로 ${mx(cashL)}까지입니다.${F.cashMin(y) ? ` 한 번에 ${mx(F.cashMin(y))}부터입니다.` : ''}${y >= 2025 ? ' 2차 에이프런을 넘은 구단은 보낼 수 없습니다.' : ''}</li>
       ${y >= 2024 ? '<li>보낸 것보다 많은 연봉을 받거나 미드레벨·바이애뉴얼 예외를 쓰면 그 시즌은 1차 에이프런이, 현금을 보내거나 사치세 팀 미드레벨을 쓰면 2차 에이프런이 넘을 수 없는 <b>하드캡</b>이 됩니다.</li>' : y >= 2012 ? '<li>큰 미드레벨 예외나 바이애뉴얼 예외를 쓰면 그 시즌은 에이프런이 넘을 수 없는 <b>하드캡</b>이 됩니다.</li>' : ''}</ul>`;
     // 사치세
@@ -251,13 +252,14 @@
   A.ruleY = el => { App.ui.tabs.ruleY = +el.value === cyOf() ? '' : el.value; App.rerender(); };
 
   // ---------- 트레이드 돈 계산표 ----------
-  const HOWT = { match: '연봉 맞교환', cap: '캡 여유로 받음', tpe: '트레이드 예외로 받음', free: '제한 없음' };
+  const HOWT = { match: '연봉 맞교환', cap: '캡 여유로 받음', tpe: '트레이드 예외로 받음', exc: '계약 예외로 받음', free: '제한 없음' };
   // 두 구단의 돈 변화를 나란히. 첫 칸은 우리 팀
   App.dealMoney = (o, meTid = App.G.userTid) => {
     const G = G_(), them = o.a === meTid ? o.b : o.a, M = [meTid, them].map(tid => AI.money(G, o, tid)), y = M[0].T.y, tr = (l, f, cond = true) => cond ? `<tr><td class="muted">${l}</td>${M.map((m, i) => `<td class="r">${f(m, i)}</td>`).join('')}</tr>` : '';
     const dif = v => Math.abs(v) < 1 ? '<span class="faint">그대로</span>' : `<span class="${v > 0 ? 'badtx' : 'goodtx'}">${v > 0 ? '+' : '-'}${U.money(Math.abs(v))}</span>`;
     const b = F.budget(G), any = M.some(m => m.inn || m.out);
-    return tr('연봉 총액', m => any ? `<span class="nw">${m1(m.T.pay)} →</span> <b>${m1(m.after)}</b>` : m1(m.T.pay)) + tr('상태', m => App.zonePill(y, m.after), F.hasCap(y)) + tr('받는 방법', m => m.inn ? HOWT[m.how] || '-' : '<span class="faint">-</span>', any && F.hasCap(y))
+    return tr('연봉 총액', m => any ? `<span class="nw">${m1(m.T.pay)} →</span> <b>${m1(m.after)}</b>` : m1(m.T.pay)) + tr('상태', m => App.zonePill(y, m.after), F.hasCap(y)) + tr('받는 방법', m => m.inn ? (m.how === 'exc' ? [...new Set(m.use.map(u => u.e.name || '트레이드 예외'))].join('·') + '로 받음' : HOWT[m.how] || '-') : '<span class="faint">-</span>', any && F.hasCap(y))
+      + tr('새 하드캡', m => { const h = m.ok ? F.hardNew(m.T, m, m.send) : 0; return h ? `<span class="badtx" title="이번 시즌은 이 선을 넘을 수 없습니다">${h}차 에이프런</span>` : '<span class="faint">-</span>'; }, M.some(m => m.ok && F.hardNew(m.T, m, m.send)))
       + tr('사치세', m => dif(m.taxNext - m.taxNow), M.some(m => m.taxNext || m.taxNow)) + tr('새 트레이드 예외', m => m.ok && m.make ? `<span class="goodtx">${U.money(m.make)}</span>` : '<span class="faint">-</span>', M.some(m => m.ok && m.make))
       + tr('현금', m => m.send ? `<span class="badtx">-${U.money(m.send)}</span>` : m.recv ? `<span class="goodtx">+${U.money(m.recv)}</span>` : '<span class="faint">-</span>', M.some(m => m.send || m.recv))
       + `<tr><td class="muted">남는 연봉 예산</td><td class="r"><span class="${b.pay - M[0].after >= 0 ? '' : 'badtx'}">${U.money(b.pay - M[0].after)}</span></td><td class="r faint">-</td></tr>`;

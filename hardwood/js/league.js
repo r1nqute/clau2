@@ -412,7 +412,10 @@
   L.prospects = G => Object.values(G.players).filter(p => p.tid === -2);
   L.env = (G) => {
     const base = Object.assign({}, envFor(G.season)); base.y = G.season;
-    if (G.lgAdj) { base.lgO = G.lgAdj.o; base.lgD = G.lgAdj.d; }
+    if (G.lgAdj) {
+      if (!G.lgAdj.q) G.lgAdj.q = lgBase(G).q; // 예전 저장에는 없다
+      base.lgO = G.lgAdj.o; base.lgD = G.lgAdj.d; base.lgQ = G.lgAdj.q;
+    }
     return base;
   };
   L.tname = (G, tid) => tid >= 0 ? G.teams[tid].ko : tid === -1 ? '자유계약' : tid === -2 ? '드래프트 후보' : '은퇴';
@@ -422,15 +425,8 @@
     return t.seasons[y] || (t.seasons[y] = { w: 0, l: 0, hw: 0, hl: 0, pf: 0, pa: 0, cw: 0, cl: 0, dw: 0, dl: 0, streak: 0, last: [], seed: null, po: -1 });
   };
   // 리그 평균 공헌도(경기 엔진 기준점)
-  L.computeLgAdj = G => {
-    let so = 0, sd = 0, n = 0;
-    for (const t of G.teams) {
-      const ps = L.roster(G, t.tid).filter(p => !(p.injury && p.injury.days > 0));
-      const rot = HM.Sim.autoRotation(ps, false, null, G.season);
-      for (const p of ps) { const m = rot.minutes[p.pid] || 0; so += p.o * m; sd += p.d * m; n += m; }
-    }
-    G.lgAdj = { o: so / (n || 1) * 5, d: sd / (n || 1) * 5 };
-  };
+  const lgBase = G => HM.Sim.leagueBase(G.teams.map(t => L.roster(G, t.tid).filter(p => !(p.injury && p.injury.days > 0))), G.season);
+  L.computeLgAdj = G => { G.lgAdj = lgBase(G); };
   // 팀 전력(상위 8명 가중)
   L.strength = (G, tid) => {
     const ps = L.roster(G, tid).filter(p => !(p.injury && p.injury.days > 20)).sort((a, b) => b.ovr - a.ovr).slice(0, 10);
