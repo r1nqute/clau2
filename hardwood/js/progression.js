@@ -143,7 +143,10 @@
       }
       if (p.contract && p.contract.exp > y && p.tid >= 0) pr *= 0.35;
       if (age >= 41) pr = 1;
+      // 자료 기준일까지 실제로 코트를 떠난 것이 확인된 선수
+      if (G.settings.prog === 'real' && p.rid && d.now && d.now.gone && d.now.gone[p.rid] <= y) pr = 1;
       if (Math.random() < U.clamp(pr, 0, 1)) {
+        if (p.tid >= 0) { p.lastTid = p.tid; p.leftNow = true; }
         p.tid = -3; p.retiredYear = y; p.contract = null;
         out.push(p);
       }

@@ -1,8 +1,6 @@
 // 경기 엔진 점검: 한 시즌의 실제 로스터로 리그를 돌려 실제 성적·리그 평균과 비교한다.
 // 쓰는 법: node tools/calibrate.js [시즌(끝 연도)] [팀당 경기 수]
-const path = require('path');
-const root = path.resolve(__dirname, '..');
-for (const f of ['js/util.js', 'js/ratings.js', 'data/nba.js', 'js/sim.js']) require(path.join(root, f));
+require('./load.js');
 const { U, Ratings: R, Sim } = HM; const D = HM_DATA;
 
 const Y = +(process.argv[2] || 2010), G = +(process.argv[3] || 82);

@@ -93,6 +93,8 @@
     G.news.unshift(Object.assign({ date: G.date, text }, o));
     if (G.news.length > 400) G.news.length = 400;
   }
+  // 감독 호칭: 이름을 정하지 않았으면 '감독님'
+  const coachName = G => { const n = (G.manager && G.manager.name || '').trim(); return !n || n === '감독' ? '감독님' : `${n} 감독님`; };
   const T = (G, tid) => G.teams[tid];
   const nm = (G, tid) => G.teams[tid].ko;
 
@@ -103,12 +105,14 @@
     return dateStr;
   }
   function calendar(y) {
+    const asg = firstWeekdayOnOrAfter(y === 2027 ? '2027-02-21' : `${y}-02-${y >= 2015 ? '14' : '08'}`, 0); // 올스타전(일요일)
     return {
       pre: `${y - 1}-10-01`,
-      open: firstWeekdayOnOrAfter(`${y - 1}-10-22`, 2),
+      open: firstWeekdayOnOrAfter(`${y - 1}-10-${y >= 2018 ? 19 : 22}`, 2),
       end: firstWeekdayOnOrAfter(`${y}-04-10`, 0),
-      asb: [`${y}-02-14`, `${y}-02-19`],
-      deadline: `${y}-02-08`,
+      asSel: `${y}-02-01`, asg,
+      asb: [U.addDays(asg, -2), U.addDays(asg, 3)],
+      deadline: U.addDays(asg, y >= 2018 ? -10 : 4), // 2017-18부터는 올스타전 열흘 전, 그전에는 올스타전 직후 목요일
       draft: `${y}-06-25`,
       resign: `${y}-06-30`,
       fa: `${y}-07-01`,
@@ -126,8 +130,8 @@
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) cnt[i][j] = 2;
       const capOf = (i, j) => {
         const a = G.teams[i], b = G.teams[j];
-        if (a.div === b.div && a.conf === b.conf) return n <= 24 ? 7 : 5;
-        if (a.conf === b.conf) return n <= 24 ? 6 : 4;
+        if (a.div === b.div && a.conf === b.conf) return n <= 24 ? 7 : n <= 27 ? 6 : 5;
+        if (a.conf === b.conf) return n <= 24 ? 6 : n <= 27 ? 5 : 4;
         return n <= 24 ? 4 : 3;
       };
       ok = true;
@@ -158,11 +162,24 @@
     U.shuffle(games);
     // 날짜 배정
     const cal = G.cal;
+    const plan = HM.Events ? HM.Events.cupPlan(G) : null; // NBA컵(2023-24~)
     const days = [];
-    for (let d = cal.open; d <= cal.end; d = U.addDays(d, 1)) if (!(d >= cal.asb[0] && d <= cal.asb[1])) days.push(d);
+    for (let d = cal.open; d <= cal.end; d = U.addDays(d, 1)) if (!(d >= cal.asb[0] && d <= cal.asb[1]) && !(plan && plan.blackout.includes(d))) days.push(d);
     const left = new Array(n).fill(0); games.forEach(([h, a]) => { left[h]++; left[a]++; });
     const last = new Array(n).fill(-9), last2 = new Array(n).fill(-9);
     let pool = games.slice();
+    // 컵 조별 리그 경기는 이미 만든 맞대결 가운데 하나를 그 밤으로 옮긴 것(82경기에 포함)
+    const forced = {};
+    if (plan) plan.nights.forEach((d, i) => {
+      const di = days.indexOf(d); if (di < 0) return;
+      forced[di] = [];
+      for (const [h, a] of plan.games[i]) {
+        let k = pool.findIndex(g => g[0] === h && g[1] === a);
+        if (k < 0) k = pool.findIndex(g => g[0] === a && g[1] === h);
+        if (k >= 0) forced[di].push(pool.splice(k, 1)[0]);
+      }
+    });
+    const forcedOn = (di, t) => !!forced[di] && forced[di].some(g => g[0] === t || g[1] === t);
     const sched = [];
     let gid = 1;
     for (let di = 0; di < days.length || pool.length; di++) {
@@ -173,14 +190,18 @@
       pool.sort((x, y) => (left[y[0]] + left[y[1]]) - (left[x[0]] + left[x[1]]) + (Math.random() - 0.5) * 6);
       const rest = [];
       let made = 0;
+      const put = (h, a, extra) => {
+        busy.add(h); busy.add(a); made++;
+        for (const t of [h, a]) { last2[t] = last[t]; last[t] = di; left[t]--; }
+        sched.push(Object.assign({ gid: gid++, date: day, h, a, type: 'reg', played: false }, extra));
+      };
+      for (const [h, a] of forced[di] || []) put(h, a, { cup: 'g' });
       for (const g of pool) {
         const [h, a] = g;
-        const b2b = (last[h] === di - 1 && last2[h] === di - 2) || (last[a] === di - 1 && last2[a] === di - 2);
-        if (made < target && !busy.has(h) && !busy.has(a) && !b2b) {
-          busy.add(h); busy.add(a); made++;
-          for (const t of [h, a]) { last2[t] = last[t]; last[t] = di; left[t]--; }
-          sched.push({ gid: gid++, date: day, h, a, type: 'reg', played: false });
-        } else rest.push(g);
+        // 사흘 연속 경기는 만들지 않는다(내일 컵 경기가 잡힌 팀도 살핀다)
+        const tired = t => (last[t] === di - 1 && last2[t] === di - 2) || (last[t] === di - 1 && forcedOn(di + 1, t)) || (forcedOn(di + 1, t) && forcedOn(di + 2, t));
+        if (made < target && !busy.has(h) && !busy.has(a) && !tired(h) && !tired(a)) put(h, a);
+        else rest.push(g);
       }
       pool = rest;
       if (di > days.length + 60) break;
@@ -203,6 +224,7 @@
       if (y <= d.last && d.seasons[y]) {
         for (const t of G.teams) {
           const row = d.seasons[y].teams.find(r => r[2] === t.fr);
+          if (row) { t.conf = row[3]; t.div = row[4]; } // 지구 재편성
           if (row && (row[0] !== t.abbr || row[1] !== t.name)) {
             const old = t.ko;
             t.abbr = row[0]; t.name = row[1]; t.ko = d.ko[row[1]] || row[1]; t.colors = d.colors[row[0]] || t.colors;
@@ -212,12 +234,9 @@
         }
       }
       L.makeDraftClass(G, y);
-      for (const t of G.teams) for (const rd of [1, 2]) {
-        const s = y + 3;
-        if (!G.picks.some(k => k.season === s && k.round === rd && k.orig === t.tid)) G.picks.push({ id: `${s}-${rd}-${t.tid}`, season: s, round: rd, orig: t.tid, tid: t.tid });
-      }
+      for (const t of G.teams) L.addPicks(G, t, y + 3);
     }
-    for (const t of G.teams) { L.rec(G, t.tid); t.mleUsed = false; }
+    for (const t of G.teams) { L.rec(G, t.tid); if (first) t.mleUsed = false; } // 예외 조항은 자유계약 시장이 열릴 때(7월) 새로 생긴다
     // 선수 시즌 시작 상태
     for (const p of Object.values(G.players)) {
       if (p.tid < -1) continue;
@@ -247,6 +266,7 @@
   function setExpectation(G) {
     const n = G.teams.length;
     const ranked = G.teams.map(t => ({ tid: t.tid, s: L.strength(G, t.tid) })).sort((a, b) => b.s - a.s);
+    ranked.forEach((x, i) => { G.teams[x.tid].preRank = i + 1; }); // 시즌 전 전력 순위(올해의 감독 계산에 쓴다)
     const r = ranked.findIndex(x => x.tid === G.userTid) / n;
     const lv = r < 0.1 ? 5 : r < 0.24 ? 4 : r < 0.47 ? 3 : r < 0.7 ? 2 : 1;
     G.board.exp = { lv, txt: EXP[lv - 1].txt, rank: ranked.findIndex(x => x.tid === G.userTid) + 1 };
@@ -255,18 +275,32 @@
   }
 
   // ---------- 경기 ----------
+  // 뛸 수 있는 선수가 여덟 명이 안 되면 최저 연봉으로 긴급 계약한다(부상 구제 조항)
+  function ensurePlayable(G, tid) {
+    const fit = () => L.roster(G, tid).filter(p => !(p.injury && p.injury.days > 0)).length;
+    const add = [];
+    for (let i = 0; i < 8 && fit() < 8; i++) {
+      const fa = L.fas(G).filter(x => !(x.injury && x.injury.days > 0) && !AI.reserved(G, x)).sort((a, b) => b.ovr - a.ovr)[0];
+      let p = fa;
+      if (!p) { p = L.genPlayer(G, { ovr: 62 + Math.random() * 5, pa: 66, age: 23 + Math.random() * 6, tid }); G.players[p.pid] = p; }
+      p.tid = tid; p.contract = { amt: F.minSal(G.season), exp: G.season }; p.signedDate = G.date; add.push(p);
+    }
+    if (add.length && tid === G.userTid) msg(G, '부상 구제 긴급 계약', `뛸 수 있는 선수가 모자라 최저 연봉으로 <b>${add.map(p => p.name).join(', ')}</b> 선수와 시즌 끝까지 계약했습니다. 로스터가 15명을 넘으면 부상자가 돌아올 때 정리하세요.`, { type: 'contract' });
+    return add;
+  }
   function gameTeam(G, tid, playoffs) {
     const t = G.teams[tid];
+    ensurePlayable(G, tid);
     const players = L.roster(G, tid).filter(p => !(p.injury && p.injury.days > 0));
     for (const p of players) p.moralePen = (p.morale ?? 60) < 30 ? 0.8 : 0;
-    return { tid, name: t.ko, abbr: t.abbr, players, tactics: t.tactics, rotation: tid === G.userTid ? t.rotation : { auto: true } };
+    return { tid, name: t.ko, abbr: t.abbr, players, tactics: t.tactics, rotation: tid === G.userTid ? t.rotation : { auto: true }, instr: tid === G.userTid ? t.instr : null };
   }
   function hcaFor(y) { return y <= 1990 ? 3.6 : y <= 2010 ? 3.1 : 2.4; }
   function makeGame(G, g, live) {
     const po = g.type === 'po';
     const M = mgrSet(G);
     const coach = M.on && M.auto;
-    return new Sim.Game({ home: gameTeam(G, g.h, po), away: gameTeam(G, g.a, po), env: L.env(G), playoffs: po, live, hca: hcaFor(G.season),
+    return new Sim.Game({ home: gameTeam(G, g.h, po), away: gameTeam(G, g.a, po), env: L.env(G), playoffs: po, live, hca: hcaFor(G.season), neutral: !!g.neutral,
       autoCoach: [coach && g.h === G.userTid, coach && g.a === G.userTid], record: g.h === G.userTid || g.a === G.userTid });
   }
 
@@ -321,10 +355,13 @@
       for (const s of side.players) {
         const p = G.players[s.pid]; if (!p) continue;
         if (!s.min) continue;
-        const l = addLine(p, G.season, side.tid, po);
-        l.gp++; l.gs += s.gs; l.min += s.min / 60;
-        for (const k of KEYS) l[k] += s[k];
-        const r = Sim.rating(s); s.rat = r; l.rat += r || 0;
+        const r = Sim.rating(s); s.rat = r;
+        if (g.type !== 'cup') {
+          const l = addLine(p, G.season, side.tid, po);
+          l.gp++; l.gs += s.gs; l.min += s.min / 60;
+          for (const k of KEYS) l[k] += s[k];
+          l.rat += r || 0;
+        }
         // 경기별 기록(이번 시즌만 보관): [gid, tid, 선발, 분×10, 득점, 공리, 수리, 어시, 스틸, 블록, 턴오버, FGM, FGA, 3PM, 3PA, FTM, FTA, 파울, +/-, 평점×10]
         if (!G.logs || G.logsSeason !== G.season) { G.logs = {}; G.logsSeason = G.season; }
         (G.logs[s.pid] = G.logs[s.pid] || []).push([g.gid, side.tid, s.gs, Math.round(s.min / 6), s.pts, s.orb, s.drb, s.ast, s.stl, s.blk, s.tov, s.fgm, s.fga, s.tpm, s.tpa, s.ftm, s.fta, s.pf, s.pm, Math.round((r || 0) * 10)]);
@@ -344,7 +381,7 @@
       hl = HM.HL.compactHl(HM.HL.top(HM.HL.analyze(res.plays, nameOf, s => G.teams[s === 0 ? g.h : g.a].abbr), 10));
       delete res.plays;
     }
-    if (g.h === G.userTid || g.a === G.userTid || po || g.type === 'playin') G.games[g.gid] = Object.assign({ gid: g.gid, date: g.date, h: g.h, a: g.a, type: g.type, res }, shots ? { shots, hl } : {});
+    if (g.h === G.userTid || g.a === G.userTid || po || g.type === 'playin' || g.type === 'cup') G.games[g.gid] = Object.assign({ gid: g.gid, date: g.date, h: g.h, a: g.a, type: g.type, res }, shots ? { shots, hl } : {});
     if (G.userTid === g.h || G.userTid === g.a) {
       G.lastUserGame = g.gid;
       // 팬 열기
@@ -362,7 +399,7 @@
 
   // ---------- 순위 ----------
   function standings(G, conf) {
-    const list = G.teams.filter(t => !conf || t.conf === conf).map(t => ({ t, r: L.rec(G, t.tid) }));
+    const list = G.teams.filter(t => (!conf || t.conf === conf) && !(t.since > G.season)).map(t => ({ t, r: L.rec(G, t.tid) }));
     list.sort((x, y) => {
       const px = x.r.w / Math.max(1, x.r.w + x.r.l), py = y.r.w / Math.max(1, y.r.w + y.r.l);
       if (py !== px) return py - px;
@@ -393,10 +430,11 @@
     if (y >= 2021) {
       G.phase = 'playin';
       G.playin = { conf: {} };
-      for (const c of confs) {
+      confs.forEach((c, i) => {
         const s = seeds[c];
-        G.playin.conf[c] = { a: [s[6], s[7]], b: [s[8], s[9]], c: null, seed7: null, seed8: null, out: [] };
-      }
+        // 화요일 동부, 수요일 서부, 금요일 8번 시드 결정전
+        G.playin.conf[c] = { a: [s[6], s[7]], b: [s[8], s[9]], c: null, seed7: null, seed8: null, out: [], d1: U.addDays(G.date, i), d2: U.addDays(G.date, 3) };
+      });
       msg(G, '정규시즌 종료', regSeasonSummary(G) + '<br>이제 <b>플레이인 토너먼트</b>가 열립니다(각 컨퍼런스 7~10위).', { type: 'season' });
     } else {
       msg(G, '정규시즌 종료', regSeasonSummary(G), { type: 'season' });
@@ -408,7 +446,7 @@
     const r = L.rec(G, G.userTid);
     const conf = T(G, G.userTid).conf;
     const pos = standings(G, conf).findIndex(x => x.t.tid === G.userTid) + 1;
-    return `${nm(G, G.userTid)}는 <b>${r.w}승 ${r.l}패</b>로 ${conf === 'E' ? '동부' : '서부'} 컨퍼런스 <b>${pos}위</b>로 정규시즌을 마쳤습니다.`;
+    return `${U.josa(nm(G, G.userTid), '은/는')} <b>${r.w}승 ${r.l}패</b>로 ${conf === 'E' ? '동부' : '서부'} 컨퍼런스 <b>${pos}위</b>로 정규시즌을 마쳤습니다.`;
   }
   function playoffTeams(G) {
     const y = G.season; const n = y <= 1983 ? 6 : 8;
@@ -435,11 +473,14 @@
       }
     }
     G.playoffs = { rounds, cur: 0, byes: y <= 1983 ? { E: teams.E.slice(0, 2), W: teams.W.slice(0, 2) } : null, champ: null };
+    // 첫 라운드는 다음 토요일과 일요일에 나눠 시작한다
+    const sat = firstWeekdayOnOrAfter(G.date, 6);
+    rounds[0].forEach((s2, i) => { s2.next = U.addDays(sat, i % 2); });
     for (const c of ['E', 'W']) for (const tid of teams[c]) L.rec(G, tid).po = 0;
     // 드래프트 로터리
     doLottery(G);
     const inPO = teams.E.includes(G.userTid) || teams.W.includes(G.userTid);
-    msg(G, '플레이오프 대진 확정', inPO ? `${nm(G, G.userTid)}가 플레이오프에 진출했습니다! 대진표를 확인하세요.` : `아쉽게도 ${nm(G, G.userTid)}는 플레이오프에 오르지 못했습니다. 드래프트 로터리 결과를 확인하세요.`, { type: 'season' });
+    msg(G, '플레이오프 대진 확정', inPO ? `${U.josa(nm(G, G.userTid), '이/가')} 플레이오프에 진출했습니다! 대진표를 확인하세요.` : `아쉽게도 ${U.josa(nm(G, G.userTid), '은/는')} 플레이오프에 오르지 못했습니다. 드래프트 로터리 결과를 확인하세요.`, { type: 'season' });
     news(G, `${U.seasonLabel(y)} 플레이오프 개막`, { type: 'season' });
   }
   function series(G, h, a, hs, as, conf, round) {
@@ -452,18 +493,44 @@
     if (G.phase === 'playin') {
       for (const c of ['E', 'W']) {
         const pi = G.playin.conf[c];
+        if (G.date < (pi.aDone ? pi.d2 : pi.d1)) continue; // 아직 경기 날이 아니다
         if (!pi.aDone) { addGame(G, pi.a[0], pi.a[1], 'playin', { pi: c, slot: 'a' }); addGame(G, pi.b[0], pi.b[1], 'playin', { pi: c, slot: 'b' }); }
         else if (pi.c && !pi.cDone) addGame(G, pi.c[0], pi.c[1], 'playin', { pi: c, slot: 'c' });
       }
     } else if (G.phase === 'playoffs') {
       for (const s of G.playoffs.rounds[G.playoffs.cur]) {
-        if (s.done) continue;
-        const k = s.w[0] + s.w[1];
-        const bo = s.need * 2 - 1;
-        const home = HOME_PATTERN[bo][k] ? s.h : s.a;
+        if (s.done || s.next > G.date) continue;
+        const home = seriesHome(s);
         addGame(G, home, home === s.h ? s.a : s.h, 'po', { series: [G.playoffs.cur, G.playoffs.rounds[G.playoffs.cur].indexOf(s)] });
       }
     }
+  }
+  // 시리즈 다음 경기의 홈 팀(0-0이면 상위 시드)
+  function seriesHome(s, k = s.w[0] + s.w[1]) { return HOME_PATTERN[s.need * 2 - 1][k] ? s.h : s.a; }
+  // 오늘 열릴 포스트시즌 경기가 있나
+  function postDue(G) {
+    if (G.phase === 'playin') return ['E', 'W'].some(c => { const pi = G.playin.conf[c]; return pi.aDone ? pi.c && !pi.cDone && !(G.date < pi.d2) : !(G.date < pi.d1); });
+    if (G.phase === 'playoffs') return G.playoffs.rounds[G.playoffs.cur].some(s => !s.done && !(s.next > G.date));
+    return true;
+  }
+  // 우리 팀 다음 경기(플레이오프는 시리즈 일정에서 미리 계산한 것)
+  function nextUserGame(G) {
+    const u = G.userTid;
+    const g = G.schedule.find(x => !x.played && (x.h === u || x.a === u) && x.date >= G.date);
+    if (g) return g;
+    if (G.phase === 'playin') {
+      for (const c of ['E', 'W']) {
+        const pi = G.playin.conf[c];
+        const mk = (pair, date) => ({ date: date || G.date, h: pair[0], a: pair[1], type: 'playin', virtual: true });
+        if (!pi.aDone) { for (const pr of [pi.a, pi.b]) if (pr.includes(u)) return mk(pr, pi.d1); }
+        else if (pi.c && !pi.cDone && pi.c.includes(u)) return mk(pi.c, pi.d2);
+      }
+    }
+    if (G.phase === 'playoffs') {
+      const s = G.playoffs.rounds[G.playoffs.cur].find(x => !x.done && (x.h === u || x.a === u));
+      if (s) { const h = seriesHome(s); return { date: s.next && s.next > G.date ? s.next : G.date, h, a: h === s.h ? s.a : s.h, type: 'po', virtual: true, series: [G.playoffs.cur, G.playoffs.rounds[G.playoffs.cur].indexOf(s)] }; }
+    }
+    return null;
   }
   function addGame(G, h, a, type, extra) {
     const g = Object.assign({ gid: G.nextGid++, date: G.date, h, a, type, played: false }, extra);
@@ -485,13 +552,16 @@
     const s = G.playoffs.rounds[ri][si];
     s.games.push(g.gid);
     s.w[W === s.h ? 0 : 1]++;
+    // 다음 경기는 이틀 뒤, 결승전 이동일은 사흘 뒤
+    const played = s.w[0] + s.w[1];
+    s.next = U.addDays(g.date, ri === 3 && played < s.need * 2 - 1 && seriesHome(s) !== seriesHome(s, played - 1) ? 3 : 2);
     if (s.w[0] >= s.need || s.w[1] >= s.need) {
       s.done = true; s.winner = s.w[0] >= s.need ? s.h : s.a;
       const loser = s.winner === s.h ? s.a : s.h;
       L.rec(G, s.winner).po = Math.max(L.rec(G, s.winner).po, ri + 1);
       const rname = roundName(G, ri);
       news(G, `${rname}: ${nm(G, s.winner)} ${Math.max(...s.w)}-${Math.min(...s.w)} ${nm(G, loser)}`, { type: 'po' });
-      if (s.winner === G.userTid) msg(G, `${rname} 통과!`, `${nm(G, G.userTid)}가 ${nm(G, loser)}를 ${Math.max(...s.w)}승 ${Math.min(...s.w)}패로 꺾었습니다.`, { type: 'season' });
+      if (s.winner === G.userTid) msg(G, `${rname} 통과!`, `${U.josa(nm(G, G.userTid), '이/가')} ${U.josa(nm(G, loser), '을/를')} ${Math.max(...s.w)}승 ${Math.min(...s.w)}패로 꺾었습니다.`, { type: 'season' });
       if (loser === G.userTid) msg(G, `${rname} 탈락`, `${nm(G, G.userTid)}의 시즌이 ${nm(G, s.winner)}에게 막혀 끝났습니다(${Math.min(...s.w)}승 ${Math.max(...s.w)}패).`, { type: 'season' });
     }
   }
@@ -536,6 +606,8 @@
       const aFirst = ra.w / (ra.w + ra.l) >= rb.w / (rb.w + rb.l);
       next.push(series(G, aFirst ? a : b, aFirst ? b : a, 0, 0, 'F', 3));
     }
+    const start = U.addDays(G.date, 2);
+    next.forEach((x, i) => { x.next = U.addDays(start, next.length > 1 ? i % 2 : 1); });
     po.rounds.push(next); po.cur++;
     function mk(G2, x, y, c, r) { const [h, a] = seedOf(x) <= seedOf(y) ? [x, y] : [y, x]; return series(G2, h, a, seedOf(h), seedOf(a), c, r); }
   }
@@ -558,7 +630,7 @@
     if (fmvp && G.players[fmvp]) G.players[fmvp].awards.push({ s: y, k: 'FMVP' });
     for (const p of L.roster(G, champ)) p.awards.push({ s: y, k: 'CH' });
     news(G, `🏆 ${nm(G, champ)}, ${U.seasonLabel(y)} NBA 챔피언! (${h.score}, 파이널 MVP ${fmvp ? G.players[fmvp].name : '-'})`, { type: 'champ' });
-    if (champ === G.userTid) msg(G, '🏆 NBA 챔피언!', `축하합니다! ${nm(G, champ)}가 ${nm(G, runner)}를 ${h.score}로 꺾고 <b>NBA 우승</b>을 차지했습니다.<br>파이널 MVP: ${fmvp ? G.players[fmvp].name : '-'}`, { type: 'champ' });
+    if (champ === G.userTid) msg(G, '🏆 NBA 챔피언!', `축하합니다! ${U.josa(nm(G, champ), '이/가')} ${U.josa(nm(G, runner), '을/를')} ${h.score}로 꺾고 <b>NBA 우승</b>을 차지했습니다.<br>파이널 MVP: ${fmvp ? G.players[fmvp].name : '-'}`, { type: 'champ' });
     endSeason(G);
   }
 
@@ -581,17 +653,19 @@
       const rec = L.rec(G, tid); const wp = rec.w / Math.max(1, rec.w + rec.l);
       const pg = k => s[k] / s.gp;
       const mvp = (s.rat / s.gp) * 9 + p.ovr * 0.55 + wp * 28 + pg('pts') * 0.45 + (pg('ast') + pg('orb') + pg('drb')) * 0.15;
-      cands.push({ p, s, tid, wp, pg, mvp, gpOk: s.gp >= teamG * 0.7 });
+      cands.push({ p, s, tid, wp, pg, mvp, gpOk: s.gp >= (y >= 2024 ? 65 : teamG * 0.7) }); // 2023-24부터 65경기 규정
     }
     const top = (arr, f, n = 1) => arr.slice().sort((a, b) => f(b) - f(a)).slice(0, n);
     const elig = cands.filter(c => c.gpOk && c.s.min / c.s.gp >= 20);
     const aw = {};
     aw.mvp = top(elig, c => c.mvp)[0];
-    aw.dpoy = top(elig.filter(c => c.s.min / c.s.gp >= 24), c => Math.max(c.p.a.idef, c.p.a.pdef) * 0.12 + c.pg('blk') * 1.8 + c.pg('stl') * 1.5 + c.p.d * 1.5 + c.wp * 4)[0];
+    const dscore = c => Math.max(c.p.a.idef, c.p.a.pdef) * 0.12 + c.pg('blk') * 1.8 + c.pg('stl') * 1.5 + c.p.d * 1.5 + c.wp * 4;
+    const dlist = top(elig.filter(c => c.s.min / c.s.gp >= 24), dscore, 10);
+    aw.dpoy = dlist[0];
     const rookies = cands.filter(c => c.p.yearsPro === 0 && c.s.gp >= 40);
     aw.roy = top(rookies, c => c.pg('pts') + c.pg('orb') + c.pg('drb') + c.pg('ast') * 1.2 + c.p.ovr * 0.25)[0];
     aw.smoy = top(cands.filter(c => c.s.gs < c.s.gp * 0.35 && c.s.gp >= 50), c => c.pg('pts') + (c.pg('orb') + c.pg('drb') + c.pg('ast')) * 0.5 + c.p.ovr * 0.15)[0];
-    aw.mip = top(cands.filter(c => c.s.gp >= 50 && c.p.ovrHist && c.p.ovrHist[y - 1] && c.p.yearsPro >= 1), c => (c.p.ovr - c.p.ovrHist[y - 1]) * 1.5 + c.pg('pts') * 0.15)[0];
+    aw.mip = top(cands.filter(c => c.s.gp >= (y >= 2024 ? 65 : 50) && c.p.ovrHist && c.p.ovrHist[y - 1] && c.p.yearsPro >= 1), c => (c.p.ovr - c.p.ovrHist[y - 1]) * 1.5 + c.pg('pts') * 0.15)[0];
     // 올-NBA
     const pool = top(elig, c => c.mvp, 40);
     const teams = [[], [], []];
@@ -607,25 +681,54 @@
     }
     const h = G.history[y] = G.history[y] || {};
     const id = c => c ? c.p.pid : null;
-    h.awards = { mvp: id(aw.mvp), dpoy: id(aw.dpoy), roy: id(aw.roy), smoy: id(aw.smoy), mip: id(aw.mip), allNba: teams.map(t => t.map(c => c.p.pid)) };
+    h.awards = { mvp: id(aw.mvp), dpoy: id(aw.dpoy), roy: id(aw.roy), smoy: id(aw.smoy), mip: id(aw.mip), allNba: teams.map(t => t.map(c => c.p.pid)), allDef: [dlist.slice(0, 5).map(id), dlist.slice(5, 10).map(id)] };
+    // 올해의 감독: 시즌 전 전력 평가보다 얼마나 더 이겼나
+    const coy = coachOfYear(G);
+    if (coy) {
+      h.awards.coy = coy.tid;
+      if (coy.tid === G.userTid) { (G.manager.awards = G.manager.awards || []).push({ s: y, k: 'COY' }); G.board.conf = U.clamp(G.board.conf + 4, 0, 100); }
+    }
     const give = (c, k) => { if (c) c.p.awards.push({ s: y, k }); };
     give(aw.mvp, 'MVP'); give(aw.dpoy, 'DPOY'); give(aw.roy, 'ROY'); give(aw.smoy, '6MOY'); give(aw.mip, 'MIP');
     teams.forEach((t, i) => t.forEach(c => give(c, 'ANBA' + (i + 1))));
+    dlist.forEach((c, i) => give(c, i < 5 ? 'ADEF1' : 'ADEF2'));
     const line = (label, c) => c ? `<li>${label}: <b>${c.p.name}</b> (${nm(G, c.tid)}) — ${U.fix(c.pg('pts'))}점 ${U.fix(c.pg('orb') + c.pg('drb'))}리바운드 ${U.fix(c.pg('ast'))}어시스트</li>` : '';
-    msg(G, `${U.seasonLabel(y)} 정규시즌 시상`, `<ul>${line('MVP', aw.mvp)}${line('올해의 수비수', aw.dpoy)}${line('신인왕', aw.roy)}${line('식스맨', aw.smoy)}${line('기량발전상', aw.mip)}</ul>`, { type: 'award' });
+    msg(G, `${U.seasonLabel(y)} 정규시즌 시상`, `<ul>${line('MVP', aw.mvp)}${line('올해의 수비수', aw.dpoy)}${line('신인왕', aw.roy)}${line('식스맨', aw.smoy)}${line('기량발전상', aw.mip)}${coy ? `<li>올해의 감독: <b>${coy.tid === G.userTid ? U.esc(coachName(G)) : nm(G, coy.tid) + ' 감독'}</b> (${coy.w}승 ${coy.l}패)</li>` : ''}</ul>`, { type: 'award' });
     if (aw.mvp) news(G, `MVP: ${aw.mvp.p.name}(${nm(G, aw.mvp.tid)})`, { type: 'award' });
   }
 
+  function coachOfYear(G) {
+    const list = G.teams.filter(t => !(t.since > G.season)).map(t => {
+      const r = L.rec(G, t.tid); const wp = r.w / Math.max(1, r.w + r.l);
+      const exp = t.preRank ? 0.76 - 0.52 * (t.preRank - 1) / Math.max(1, G.teams.length - 1) : 0.5;
+      return { tid: t.tid, w: r.w, l: r.l, s: (wp - exp) * 1.1 + wp * 0.45 + (r.seed === 1 ? 0.03 : 0) };
+    });
+    return list.sort((a, b) => b.s - a.s)[0] || null;
+  }
+
   // ---------- 로터리·드래프트 ----------
+  // 시대별 방식: 동전 던지기(~1984) → 균등 추첨(1985~89) → 가중 추첨(1990~2018) → 확률 평탄화(2019~26) → 3-2-1 방식(2027~)
   function doLottery(G) {
     const y = G.season;
     const pot = playoffTeams(G);
     const inPO = new Set([...pot.E, ...pot.W]);
     const all = standings(G).map(x => x.t.tid).reverse(); // 나쁜 팀부터
-    const lotto = all.filter(t => !inPO.has(t));
-    const rest = all.filter(t => inPO.has(t));
+    const v321 = y >= 2027 && G.playin;
+    // 3-2-1 방식에서는 7·8번 시드전에서 진 두 팀과 9·10번 시드도 추첨에 들어간다(모두 16팀)
+    const balls = {};
+    if (v321) {
+      for (const c of ['E', 'W']) {
+        const pi = G.playin.conf[c];
+        for (const t of G.seeds[c].slice(10)) balls[t] = 3;
+        for (const t of pi.b) balls[t] = 2;
+        balls[pi.aLoser] = 1;
+      }
+      all.filter(t => balls[t] === 3).slice(0, 3).forEach(t => { balls[t] = 2; }); // 성적이 가장 나쁜 세 팀은 하나를 잃는다
+    }
+    const lotto = all.filter(t => v321 ? balls[t] : !inPO.has(t));
+    const rest = all.filter(t => !lotto.includes(t));
     let order = lotto.slice();
-    let draws = 0, info = '';
+    let info = '';
     if (y <= 1984) {
       // 각 컨퍼런스 꼴찌끼리 동전 던지기
       const worstE = lotto.find(t => T(G, t).conf === 'E'), worstW = lotto.find(t => T(G, t).conf === 'W');
@@ -634,10 +737,25 @@
         order = [first, second].concat(lotto.filter(t => t !== first && t !== second));
         info = '동전 던지기(각 컨퍼런스 최하위 팀)';
       }
+    } else if (v321) {
+      info = '3-2-1 방식(16팀 추첨, 최하위 세 팀은 공 2개·12순위 보장)';
+      const worst = lotto.slice(0, 3), remain = lotto.slice();
+      const recent = lastTops(G); // 연속 상위 지명 제한
+      order = [];
+      for (let k = 1; remain.length; k++) {
+        const low = remain.filter(t => worst.includes(t));
+        let cand = remain;
+        if (k <= 12 && low.length >= 12 - k + 1) cand = low; // 최하위 세 팀은 12순위 밖으로 밀리지 않는다
+        const free = cand.filter(t => !(k === 1 && recent.first.includes(t)) && !(k <= 5 && recent.top5.includes(t)));
+        if (free.length) cand = free;
+        const t = U.wpick(cand, cand.map(x => balls[x]));
+        order.push(t); remain.splice(remain.indexOf(t), 1);
+      }
     } else {
       const n = lotto.length;
-      let w;
-      if (y <= 1989) { w = lotto.map(() => 1); draws = 3; info = '균등 확률 추첨'; }
+      let w, draws;
+      if (y <= 1989) { w = lotto.map(() => 1); draws = y <= 1986 ? n : 3; info = '균등 확률 추첨'; }
+      else if (y <= 1993) { w = lotto.map((_, i) => Math.max(1, n - i)); draws = 3; info = '가중 확률 추첨(최하위 팀이 가장 많은 공)'; }
       else if (y <= 2018) { const base = [250, 199, 156, 119, 88, 63, 43, 28, 17, 11, 8, 7, 6, 5]; w = lotto.map((_, i) => base[Math.min(i, 13)]); draws = 3; info = '가중 확률 추첨(상위 3순위)'; }
       else { const base = [140, 140, 140, 125, 105, 90, 75, 60, 45, 30, 20, 15, 10, 5]; w = lotto.map((_, i) => base[Math.min(i, 13)]); draws = 4; info = '가중 확률 추첨(상위 4순위)'; }
       const winners = [];
@@ -648,9 +766,11 @@
       }
       order = winners.concat(lotto.filter(t => !winners.includes(t)));
     }
+    (G.lotHist = G.lotHist || {})[y] = order.slice(0, 5);
     const full = order.concat(rest);
-    const r2 = all.slice();
-    G.lottery = { order: full, info, pre: lotto };
+    // 3-2-1 방식의 2라운드는 추첨 순서를 뒤집어 시작한다
+    const r2 = v321 ? order.slice().reverse().concat(rest) : all.slice();
+    G.lottery = { order: full, info, pre: lotto, balls: v321 ? balls : null };
     for (const k of G.picks) if (k.season === y) {
       k.slot = (k.round === 1 ? full : r2).indexOf(k.orig) + 1;
     }
@@ -658,6 +778,14 @@
     news(G, `${y} 드래프트 로터리: 1순위 ${nm(G, full[0])}`, { type: 'draft' });
     msg(G, `${y} 드래프트 로터리 결과`, `방식: ${info}<br>1순위 지명권: <b>${nm(G, full[0])}</b><br>2순위: ${nm(G, full[1])}<br>3순위: ${nm(G, full[2])}` +
       (userSlots.length ? `<br><br>우리 구단 지명권: ${userSlots.map(k => `${k.round}라운드 ${k.slot}순위${k.orig !== G.userTid ? `(${nm(G, k.orig)} 원 지명권)` : ''}`).join(', ')}` : '<br><br>우리 구단은 올해 지명권이 없습니다.'), { type: 'draft' });
+  }
+
+  // 연속 상위 지명 제한에 걸리는 팀: 지난해 1순위, 최근 두 해 연속 5순위 안
+  function lastTops(G) {
+    const y = G.season, h = G.lotHist || {}, real = (D().now && D().now.lotHist) || {};
+    const get = yr => h[yr] || (real[yr] || []).map(ab => (G.teams.find(t => t.abbr === ab) || {}).tid);
+    const a = get(y - 1), b = get(y - 2);
+    return { first: a.slice(0, 1), top5: a.slice(0, 5).filter(t => b.slice(0, 5).includes(t)) };
   }
 
   function startDraft(G) {
@@ -684,7 +812,7 @@
       prNote = `<br><br>🎟️ <b>드래프트 우선권</b>: 우리 팀이 ${pr === 'all' ? '각 라운드' : '1라운드'} 맨 먼저 지명합니다(설정에서 바꿀 수 있습니다).`;
     }
     G.draft = { year: y, order: picks.map(k => k.id), idx: 0, results: [] };
-    G.phase = 'draft'; G.date = G.cal.draft;
+    G.phase = 'draft'; G.date = G.date < G.cal.draft ? G.cal.draft : U.addDays(G.date, 1);
     msg(G, `${y} NBA 드래프트`, '드래프트 날입니다. <b>드래프트</b> 화면에서 우리 차례에 선수를 지명하세요. 유망주 목록과 스카우팅 평가를 참고하세요.' + prNote, { type: 'draft' });
   }
   function draftPlayer(G, pid) {
@@ -697,6 +825,7 @@
     p.draft = { year: y, round: pk.round, pick: overall, abbr: T(G, pk.tid).abbr, tid: pk.tid };
     p.contract = pk.round === 1 ? { amt: F.rookieScale(overall, y + 1), exp: y + 4, rookie: true } : { amt: F.minSal(y + 1), exp: y + 2 };
     p.yearsPro = 0; p.morale = 70;
+    pk.used = true; // 쓴 지명권은 더 거래할 수 없다
     dr.results.push({ pick: overall, round: pk.round, tid: pk.tid, pid, real: p.prospect?.realPick || null });
     if (pk.tid === G.userTid) msg(G, `드래프트: ${p.name} 지명`, `${pk.round}라운드 ${dr.order.slice(0, dr.idx + 1).filter(id => (G.picks.find(k => k.id === id) || {}).round === pk.round).length}순위(전체 ${overall}순위)${pk.bonus ? ' · 우선권 보너스 지명' : ''}로 <b>${p.name}</b>(${p.pos}, ${P.age(p, y + 1)}세)를 지명했습니다.${p.prospect?.realPick ? `<br><small>실제 역사에서는 ${p.prospect.realPick}순위 지명</small>` : ''}`, { type: 'draft', pid });
     if (overall <= 3) news(G, `${y} 드래프트 ${overall}순위: ${p.name} → ${nm(G, pk.tid)}`, { type: 'draft' });
@@ -719,11 +848,8 @@
     for (const p of L.prospects(G)) { p.tid = -1; p.contract = null; p.undrafted = y; delete p.prospect; }
     for (const p of Object.values(G.players)) if (p.draft && p.draft.year === y) delete p.prospect;
     G.picks = G.picks.filter(k => k.season > y);
-    for (const t of G.teams) for (const rd of [1, 2]) {
-      const s = y + 4;
-      if (!G.picks.some(k => k.season === s && k.round === rd && k.orig === t.tid)) G.picks.push({ id: `${s}-${rd}-${t.tid}`, season: s, round: rd, orig: t.tid, tid: t.tid });
-    }
-    G.phase = 'resign'; G.date = G.cal.resign;
+    for (const t of G.teams) L.addPicks(G, t, y + 4);
+    G.phase = 'resign'; G.date = G.date < G.cal.resign ? G.cal.resign : U.addDays(G.date, 1);
     scanFA(G);
     const exp = L.roster(G, G.userTid).filter(p => p.contract && p.contract.exp <= y);
     msg(G, '재계약 기간', exp.length ? `계약이 끝나는 선수가 ${exp.length}명 있습니다: ${exp.map(p => p.name).join(', ')}.<br><b>재정·계약</b> 화면에서 재계약 여부를 정하세요. 다음 단계로 넘어가면 재계약하지 않은 선수는 자유계약 시장에 나갑니다.` : '올해 계약이 끝나는 선수가 없습니다.', { type: 'contract' });
@@ -785,7 +911,11 @@
     }
     // 은퇴
     const retired = Prog.retirements(G);
+    const gone = retired.filter(p => p.lastTid === G.userTid && p.leftNow);
+    for (const p of retired) delete p.leftNow;
+    if (gone.length) msg(G, `은퇴: ${gone.map(p => p.name).join(', ')}`, `우리 팀의 ${gone.map(p => `<a class="lnk" href="#/player/${p.pid}">${U.esc(p.name)}</a>(${P.age(p, y)}세)`).join(', ')} 선수가 유니폼을 벗기로 했습니다. 남은 계약은 정리됩니다.`, { type: 'contract', pids: gone.map(p => p.pid) });
     if (retired.length) news(G, `은퇴: ${retired.filter(p => p.ovr >= 78 || p.hof).slice(0, 8).map(p => p.name).join(', ') || retired.slice(0, 5).map(p => p.name).join(', ')} 등 ${retired.length}명`, { type: 'retire' });
+    if (HM.Events) HM.Events.runExpansion(G); // 다음 시즌에 새 구단이 들어오면 확장 드래프트
     startDraft(G);
   }
 
@@ -799,11 +929,12 @@
     for (const t of G.teams) if (t.tid !== G.userTid) AI.trimRoster(G, t.tid, 15);
     const big = left.filter(p => p.ovr >= 82).slice(0, 8);
     if (big.length) news(G, `FA 시장 주요 선수: ${big.map(p => p.name).join(', ')}`, { type: 'fa' });
-    G.phase = 'fa'; G.date = G.cal.fa;
+    G.phase = 'fa'; G.date = G.date < G.cal.fa ? G.cal.fa : U.addDays(G.date, 1);
+    for (const t of G.teams) t.mleUsed = false; // 새 시즌 몫의 예외 조항
     const added = Prog.injectEntrants(G, y + 1);
     for (const p of added) if (p.tid >= 0) news(G, `${p.name}, ${nm(G, p.tid)} 합류`, { type: 'fa' });
     scanFA(G);
-    msg(G, '자유계약 시장 개장', `자유계약 시장이 열렸습니다. <b>자유계약</b> 화면에서 선수에게 계약을 제안하세요.<br>샐러리캡(${y + 1 - 1}-${String((y + 1) % 100).padStart(2, '0')}): ${U.money(F.cap(y + 1))}, 우리 팀 다음 시즌 연봉 총액: ${U.money(F.payroll(G, G.userTid, y + 1))}`, { type: 'contract' });
+    msg(G, '자유계약 시장 개장', `자유계약 시장이 열렸습니다. <b>자유계약</b> 화면에서 선수에게 계약을 제안하세요.<br>샐러리캡(${U.seasonLabel(y + 1)}): ${U.money(F.cap(y + 1))}, 우리 팀 다음 시즌 연봉 총액: ${U.money(F.payroll(G, G.userTid, y + 1))}`, { type: 'contract' });
   }
 
   function newSeason(G) {
@@ -832,14 +963,7 @@
   // 오늘 경기를 모두 치르고 하루를 넘긴다. userResult: 사용자가 생중계로 치른 결과
   function day(G, userResult, opts = {}) {
     const r = dayInner(G, userResult, opts);
-    if (r !== 'wait' && r !== 'roster') {
-      scanFA(G);
-      // 자연 성장은 시즌 중 매주 월요일
-      if (['regular', 'playin', 'playoffs'].includes(G.phase) && new Date(G.date + 'T12:00:00Z').getUTCDay() === 1) {
-        Prog.naturalTick(G);
-        if (HM.Lineup) HM.Lineup.posCheck(G); // 포지션 변경 제안
-      }
-    }
+    if (r !== 'wait' && r !== 'roster') scanFA(G);
     return r;
   }
   function dayInner(G, userResult, opts = {}) {
@@ -852,9 +976,9 @@
         const n = L.roster(G, G.userTid).length;
         if (n > 15 && opts.autoRoster) {
           const cut = AI.trimRoster(G, G.userTid, 15);
-          msg(G, '로스터 정리', `개막 로스터를 15명으로 맞추느라 코치진이 ${cut.map(p => p.name).join(', ')}을(를) 방출했습니다.`, { type: 'contract' });
+          msg(G, '로스터 정리', `개막 로스터를 15명으로 맞추느라 코치진이 ${cut.map(p => p.name).join(', ')} 선수를 방출했습니다.`, { type: 'contract' });
         } else if (n > 15) return 'roster';
-        if (n < 12) { const add = AI.fillRoster(G, G.userTid, 12); msg(G, '로스터 보충', `로스터가 12명보다 적어 최저 연봉으로 ${add.map(p => p.name).join(', ')}와 계약했습니다.`, { type: 'contract' }); }
+        if (n < 12) { const add = AI.fillRoster(G, G.userTid, 12); msg(G, '로스터 보충', `로스터가 12명보다 적어 최저 연봉으로 ${add.map(p => p.name).join(', ')} 선수와 계약했습니다.`, { type: 'contract' }); }
         G.phase = 'regular'; G.date = G.cal.open;
         L.computeLgAdj(G);
         msg(G, '정규시즌 개막', `${U.seasonLabel(G.season)} 정규시즌이 개막했습니다. 82경기 대장정의 시작입니다.`, { type: 'season' });
@@ -870,28 +994,28 @@
       for (const g of today) {
         if (userResult && (g.h === G.userTid || g.a === G.userTid)) { record(G, g, userResult); }
         else playGameQuick(G, g);
-        if (g.type !== 'reg') afterPostseasonGame(G, g);
+        if (g.type === 'po' || g.type === 'playin') afterPostseasonGame(G, g);
       }
+      if (ph === 'regular' && HM.Events) HM.Events.cupAfterDay(G);
       dailyUpdates(G);
       if (ph === 'regular') {
-        if (!G.schedule.some(g => g.type === 'reg' && !g.played)) { G.date = U.addDays(G.date, 2); startPostseason(G); return 'phase'; }
+        const nxt = G.schedule.find(g => !g.played);
+        if (!nxt) { G.date = U.addDays(G.date, 2); startPostseason(G); return 'phase'; }
         G.date = U.addDays(G.date, 1);
-        // 다음 경기일까지 빈 날을 건너뛴다(올스타 휴식기 등)
-        if (!G.schedule.some(g => g.date === G.date) && G.schedule.some(g => !g.played && g.type === 'reg')) {
-          const nxt = G.schedule.find(g => !g.played && g.type === 'reg');
-          while (G.date < nxt.date) { G.date = U.addDays(G.date, 1); dailyUpdates(G); }
-        }
+        // 다음 경기일까지 빈 날을 건너뛴다(올스타 휴식기 등). 빈 날에도 하루치 일(부상 회복·행사)은 한 번씩 한다
+        while (G.date < nxt.date) { dailyUpdates(G); G.date = U.addDays(G.date, 1); }
         return 'day';
       }
       const before = G.phase;
       advancePostseason(G);
       if (G.phase === 'draft') return 'phase';
       G.date = U.addDays(G.date, 1);
+      for (let i = 0; i < 12 && !postDue(G); i++) { dailyUpdates(G); G.date = U.addDays(G.date, 1); } // 시리즈 사이 쉬는 날
       return before !== G.phase ? 'phase' : 'day';
     }
     if (ph === 'fa') {
       const signed = AI.faDay(G, G.date <= U.addDays(G.cal.fa, 10) ? 1 : 0.4, !!opts.autoUser);
-      for (const s2 of signed) if (s2.t.tid === G.userTid) msg(G, `코치진 영입: ${s2.p.name}`, `자유계약 시장에서 <b>${s2.p.name}</b>(${s2.p.pos}, 능력 ${Math.round(s2.p.ovr)})와 ${U.money(s2.amt)}×${s2.p.contract.exp - G.season}년 계약했습니다.`, { type: 'contract', pid: s2.p.pid });
+      for (const s2 of signed) if (s2.t.tid === G.userTid) msg(G, `코치진 영입: ${s2.p.name}`, `자유계약 시장에서 <b>${s2.p.name}</b>(${s2.p.pos}, 능력 ${Math.round(s2.p.ovr)}) 선수와 ${U.money(s2.amt)}×${s2.p.contract.exp - G.season}년 계약했습니다.`, { type: 'contract', pid: s2.p.pid });
       for (const s of signed) if (s.p.ovr >= 80) news(G, `FA: ${s.p.name} → ${s.t.ko} (${U.money(s.amt)}×${s.p.contract.exp - G.season}년)`, { type: 'fa' });
       G.date = U.addDays(G.date, 1);
       if (G.date > G.cal.faEnd) { newSeason(G); return 'phase'; }
@@ -901,6 +1025,7 @@
   }
 
   function dailyUpdates(G) {
+    const monday = new Date(G.date + 'T12:00:00Z').getUTCDay() === 1;
     for (const p of Object.values(G.players)) {
       if (p.injury && p.injury.days > 0) {
         p.injury.days--;
@@ -909,6 +1034,10 @@
           p.injury = null;
         }
       }
+    }
+    if (monday) { // 자연 성장·포지션 변경 제안은 매주 월요일
+      Prog.naturalTick(G);
+      if (HM.Lineup) HM.Lineup.posCheck(G);
     }
     if (G.phase === 'regular') {
       const beforeDeadline = G.date <= G.cal.deadline;
@@ -933,7 +1062,11 @@
       if (G.date === G.cal.deadline) msg(G, '트레이드 마감', '오늘로 트레이드 마감입니다. 플레이오프가 끝날 때까지 트레이드를 할 수 없습니다.', { type: 'info' });
       if (Math.random() < 0.08) AI.faDay(G, 0.15);
       // 주간: 사기
-      if (new Date(G.date + 'T12:00:00Z').getUTCDay() === 1) weeklyMorale(G);
+      if (monday) weeklyMorale(G);
+      if (HM.Events) {
+        HM.Events.daily(G);
+        if (G.date.endsWith('-03-01')) HM.Events.expansionNotice(G);
+      }
       // 중간 평가
       if (G.date.endsWith('-01-15')) midCheck(G);
       // 매니저 모드: 월간 코치 보고서
@@ -948,7 +1081,7 @@
     const pl = ids => ids.map(id => G.players[id]).map(p => `${p.name}(${Math.round(p.ovr)})`).join(', ');
     const pk = ids => ids.map(id => { const k = G.picks.find(x => x.id === id); return `${k.season} ${k.round}라운드 지명권(${G.teams[k.orig].abbr})`; }).join(', ');
     const side = (ps, ks) => [pl(ps), pk(ks)].filter(Boolean).join(', ') || '없음';
-    if (forUser) return `${nm(G, o.a)}가 트레이드를 제안했습니다.<br><br><b>받는 것:</b> ${side(o.ap, o.ak)}<br><b>주는 것:</b> ${side(o.bp, o.bk)}`;
+    if (forUser) return `${U.josa(nm(G, o.a), '이/가')} 트레이드를 제안했습니다.<br><br><b>받는 것:</b> ${side(o.ap, o.ak)}<br><b>주는 것:</b> ${side(o.bp, o.bk)}`;
     return `트레이드: ${nm(G, o.a)} ⇄ ${nm(G, o.b)} — ${G.teams[o.a].abbr} 받음: ${side(o.bp, o.bk)} / ${G.teams[o.b].abbr} 받음: ${side(o.ap, o.ak)}`;
   }
 
@@ -964,7 +1097,7 @@
         m += U.clamp((mpg - exp) * 0.25, -3, 2) + (wp - 0.5) * 3;
         m += (62 - m) * 0.05;
         p.morale = U.clamp(m, 0, 100);
-        if (t.tid === G.userTid && p.morale < 30 && !p.complained && P.age(p, G.season) >= 22) {
+        if (t.tid === G.userTid && p.morale < 30 && p.complained !== G.season && P.age(p, G.season) >= 22) {
           p.complained = G.season;
           msg(G, `불만: ${p.name}`, `${p.name} 선수가 출전 시간에 불만을 드러냈습니다. "저는 더 뛸 수 있는 선수입니다."<br>사기가 낮으면 경기력과 재계약 의사에 영향이 갑니다.`, { type: 'complaint', pid: p.pid });
         }
@@ -986,11 +1119,12 @@
     const ps = L.roster(G, G.userTid).sort((a, b) => b.ovr - a.ovr);
     const prev = t.prevReal ? `지난 시즌 실제 성적은 ${t.prevReal[0]}승 ${t.prevReal[1]}패였습니다.` : '';
     msg(G, `${t.ko}에 오신 것을 환영합니다`,
-      `${G.manager.name} 감독님, ${U.seasonLabel(G.season)} 시즌 <b>${t.ko}</b>의 지휘봉을 잡으셨습니다. ${prev}<br><br>핵심 선수: ${ps.slice(0, 3).map(p => `<b>${p.name}</b>(${Math.round(p.ovr)})`).join(', ')}<br><br>` +
+      `${U.esc(coachName(G))}, ${U.seasonLabel(G.season)} 시즌 <b>${t.ko}</b>의 지휘봉을 잡으셨습니다. ${prev}<br><br>핵심 선수: ${ps.slice(0, 3).map(p => `<b>${p.name}</b>(${Math.round(p.ovr)})`).join(', ')}<br><br>` +
       '왼쪽 메뉴에서 선수단·전술·일정을 확인하고, 위의 <b>계속</b> 단추로 시간을 진행하세요. 경기 날에는 생중계로 지휘하거나 결과만 볼 수 있습니다.', { type: 'board' });
   }
 
   HM.Season = {
+    coachName, nextUserGame, postDue, seriesHome, coachOfYear, doLottery, ensurePlayable, dailyUpdates, startPostseason, startPlayoffs, endSeason,
     calendar, genSchedule, setupSeason, standings, gamesBehind, userGameToday, day, makeGame, record, playGameQuick, afterPostseasonGame,
     startDraft, draftPlayer, draftUntilUser, finishDraft, endResign, newSeason, autoSet, autoDraftAll, autoResignUser,
     watchList, shortlist, matchWatch, watchHits, watchSummary, scanFA, mgrSet, injure, seasonLine, msg, news, welcome, roundName, tradeText, bestOf, KEYS, playoffTeams,

@@ -39,6 +39,8 @@
     const r = ranks.findIndex(x => x.tid === pk.orig) + 1;
     return r + (pk.round - 1) * n;
   }
+  // 지금 거래할 수 있는 지명권(이미 쓴 것은 뺀다)
+  const livePicks = (G, tid) => G.picks.filter(k => k.tid === tid && k.season >= G.season && !k.used);
   function recPct(G, tid) { const r = L.rec(G, tid); return r.w + r.l ? r.w / (r.w + r.l) - 0.5 : 0; }
   function pickValue(G, pk, tid) {
     const pos = projectedPick(G, pk);
@@ -86,6 +88,7 @@
   function aiAccepts(G, o, aiTid) {
     const errs = tradeCheck(G, o);
     if (errs.length) return { ok: false, why: errs[0] };
+    if ([...o.ak, ...o.bk].some(id => { const k = G.picks.find(x => x.id === id); return !k || k.used; })) return { ok: false, why: '이미 쓴 지명권은 거래할 수 없습니다.' };
     const d = tradeDelta(G, o, aiTid);
     const need = d.gives * 1.06 + 0.15;
     if (d.gets >= need) return { ok: true, d };
@@ -103,6 +106,7 @@
       const r = G.teams[t].rotation; if (!r || !r.starters) continue;
       r.starters = r.starters.map(id => gone.includes(id) ? null : id);
       if (r.minutes) for (const id of gone) delete r.minutes[id];
+      if (G.teams[t].instr) for (const id of gone) delete G.teams[t].instr[id];
     }
     if (!G.tradeLog) G.tradeLog = [];
     G.tradeLog.push({ date: G.date, season: G.season, o: U.deepCopy(o) });
@@ -158,7 +162,7 @@
       const gap = d.gives * 1.06 + 0.15 - d.gets;
       const assets = [];
       for (const p of L.roster(G, userTid)) if (!n[userGives].includes(p.pid) && !protect.includes(p.pid)) assets.push({ kind: 'p', id: p.pid, v: value(G, p, aiTid) });
-      for (const pk of G.picks) if (pk.tid === userTid && pk.season >= G.season && !n[userGivesK].includes(pk.id)) assets.push({ kind: 'k', id: pk.id, v: pickValue(G, pk, aiTid) });
+      for (const pk of livePicks(G, userTid)) if (!n[userGivesK].includes(pk.id)) assets.push({ kind: 'k', id: pk.id, v: pickValue(G, pk, aiTid) });
       const cand = assets.filter(x => x.v >= gap * 0.6).sort((a, b) => a.v - b.v)[0] || assets.sort((a, b) => b.v - a.v)[0];
       if (!cand) return null;
       if (cand.kind === 'p') n[userGives].push(cand.id); else n[userGivesK].push(cand.id);
@@ -352,7 +356,7 @@
   // ---------- 드래프트 ----------
   function draftScore(G, p, tid) {
     const scout = 0.65 * p.pa + 0.35 * p.ovr + (U.hrand(p.pid + 's' + tid) - 0.5) * 7;
-    const rp = p.prospect && (p.prospect.realPick || p.prospect.fakeRank);
+    const rp = p.prospect && (p.prospect.realPick || p.prospect.mockRank || p.prospect.fakeRank);
     if (rp) return (70 - rp) * 0.55 + scout * 0.45;
     return scout;
   }
@@ -434,7 +438,7 @@
 
   HM.AI = {
     value, pickValue, projectedPick, tradeCheck, tradeDelta, aiAccepts, execTrade, balance, aiTrade, aiOfferToUser,
-    reserved, releaseOptions, asking, offerScore, teamAppeal, canSign, sign, faDay, aiResign, resignTeam, capRoom, capYear, payroll,
+    livePicks, reserved, releaseOptions, asking, offerScore, teamAppeal, canSign, sign, faDay, aiResign, resignTeam, capRoom, capYear, payroll,
     draftScore, aiDraftPick, aiTactics, setStrategies, fillRoster, trimRoster, release,
   };
 })();

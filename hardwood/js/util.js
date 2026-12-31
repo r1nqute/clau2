@@ -84,6 +84,9 @@
     return word + '(' + a + ')' + b;
   };
 
+  // 조사만(굵은 글씨 뒤에 붙일 때)
+  U.jo = (word, pair) => U.josa(word, pair).slice(String(word).length);
+
   U.uid = () => Math.random().toString(36).slice(2, 10);
   U.deepCopy = o => JSON.parse(JSON.stringify(o));
 

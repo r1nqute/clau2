@@ -367,22 +367,47 @@ for (const r of eos) {
 }
 for (const r of allstar) if (r.lg === 'NBA') addAw(r.player_id, +r.season, 'AS');
 
+// ---------- 지금 시즌의 실제 소식(개막 뒤 이적, 부상, 다음 드래프트 후보 등) ----------
+const latest = JSON.parse(readFileSync(resolve(here, 'latest.json'), 'utf8'));
+delete latest._note;
+// 원자료에 아직 없는 시즌의 수상
+for (const [y, kinds] of Object.entries(latest.awards || {})) for (const [code, ids] of Object.entries(kinds)) for (const id of ids) {
+  if (!(AW[id] || []).includes(y + ':' + code)) addAw(id, +y, code);
+}
+// 역대 파이널 MVP(원자료에 없음)
+const FMVPS = {
+  1978: 'unselwe01', 1979: 'johnsde01', 1980: 'johnsma02', 1981: 'maxwece01', 1982: 'johnsma02', 1983: 'malonmo01', 1984: 'birdla01', 1985: 'abdulka01',
+  1986: 'birdla01', 1987: 'johnsma02', 1988: 'worthja01', 1989: 'dumarjo01', 1990: 'thomais01', 1991: 'jordami01', 1992: 'jordami01', 1993: 'jordami01',
+  1994: 'olajuha01', 1995: 'olajuha01', 1996: 'jordami01', 1997: 'jordami01', 1998: 'jordami01', 1999: 'duncati01', 2000: 'onealsh01', 2001: 'onealsh01',
+  2002: 'onealsh01', 2003: 'duncati01', 2004: 'billuch01', 2005: 'duncati01', 2006: 'wadedw01', 2007: 'parketo01', 2008: 'piercpa01', 2009: 'bryanko01',
+  2010: 'bryanko01', 2011: 'nowitdi01', 2012: 'jamesle01', 2013: 'jamesle01', 2014: 'leonaka01', 2015: 'iguodan01', 2016: 'jamesle01', 2017: 'duranke01',
+  2018: 'duranke01', 2019: 'leonaka01', 2020: 'jamesle01', 2021: 'antetgi01', 2022: 'curryst01', 2023: 'jokicni01', 2024: 'brownja02', 2025: 'gilgesh01', 2026: 'brunsja01',
+};
+for (const [y, id] of Object.entries(FMVPS)) { if (!snaps[id]) console.warn('파이널 MVP 확인 필요', y, id); addAw(id, +y, 'FMVP'); }
+
 const CHAMPS = {
   1970: 'NYK', 1971: 'MIL', 1972: 'LAL', 1973: 'NYK', 1974: 'BOS', 1975: 'GSW', 1976: 'BOS', 1977: 'POR',
   1978: 'WSB', 1979: 'SEA', 1980: 'LAL', 1981: 'BOS', 1982: 'LAL', 1983: 'PHI', 1984: 'BOS', 1985: 'LAL', 1986: 'BOS', 1987: 'LAL',
   1988: 'LAL', 1989: 'DET', 1990: 'DET', 1991: 'CHI', 1992: 'CHI', 1993: 'CHI', 1994: 'HOU', 1995: 'HOU', 1996: 'CHI', 1997: 'CHI',
   1998: 'CHI', 1999: 'SAS', 2000: 'LAL', 2001: 'LAL', 2002: 'LAL', 2003: 'SAS', 2004: 'DET', 2005: 'SAS', 2006: 'MIA', 2007: 'SAS',
   2008: 'BOS', 2009: 'LAL', 2010: 'LAL', 2011: 'DAL', 2012: 'MIA', 2013: 'MIA', 2014: 'SAS', 2015: 'GSW', 2016: 'CLE', 2017: 'GSW',
-  2018: 'GSW', 2019: 'TOR', 2020: 'LAL', 2021: 'MIL', 2022: 'GSW', 2023: 'DEN', 2024: 'BOS', 2025: 'OKC',
+  2018: 'GSW', 2019: 'TOR', 2020: 'LAL', 2021: 'MIL', 2022: 'GSW', 2023: 'DEN', 2024: 'BOS', 2025: 'OKC', 2026: 'NYK',
 };
 for (const [pid, list] of Object.entries(snaps)) for (const s of list) {
   const teams = s[1].split('/'); if (CHAMPS[s[0]] && teams[teams.length - 1] === CHAMPS[s[0]]) addAw(pid, s[0], 'CH');
 }
 const awards = {}; for (const [k, v] of Object.entries(AW)) awards[k] = v.join(',');
 
+for (const id of [...Object.keys(latest.moves), ...Object.keys(latest.hold), ...Object.keys(latest.gone)]) {
+  if (!players[id]) console.warn('latest.json: 자료에 없는 선수', id);
+}
+delete latest.awards; // 위에서 선수별 수상에 넣었다
+// 기록이 가장 최근까지 들어온 날(시즌 중이면 팀당 경기 수로 짐작)
+const gNow = Math.max(...Object.values(snaps).map(l => l[l.length - 1]).filter(s => s[0] === LAST).map(s => s[8]));
+
 const data = {
-  v: 1, first: FIRST, last: LAST, built: new Date().toISOString().slice(0, 10),
-  seasons, colors: COLORS, ko: KO, champs: CHAMPS, players, snaps, drafts: draftOut, awards,
+  v: 1, first: FIRST, last: LAST, built: new Date().toISOString().slice(0, 10), gNow,
+  seasons, colors: COLORS, ko: KO, champs: CHAMPS, players, snaps, drafts: draftOut, awards, now: latest,
 };
 const json = JSON.stringify(data);
 writeFileSync(OUT, '// 자동 생성 파일: tools/build-data.mjs\n// 원자료: Basketball-Reference (sumitrodatta/bball-reference-datasets)\nglobalThis.HM_DATA=' + json + ';\n');

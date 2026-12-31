@@ -144,6 +144,7 @@
       tid, a: x.a, t: x.t, contract: null, injury: null, stats: [], awards: [], morale: 65, dev: 0,
       yearsPro: Math.max(0, (s[20] || 1) - 1), pa: 0, realFrom: bio[6] || s[0], realTo: bio[7] || s[0],
     };
+    if (G.season > s[0]) p.yearsPro += 1; // 지난 시즌 기록으로 만든 선수는 한 해를 더 쉰 셈
     P.update(p);
     p.pa = Math.max(p.ovr, realPeak(rid));
     G.ridMap[rid] = p.pid;
@@ -196,13 +197,23 @@
       p.yearsPro = 0;
       made.push(p);
     }
-    // 부족하면 가상의 유망주로 채운다(실제 자료가 없는 미래 드래프트 포함)
-    const need = Math.max(0, (list.length ? 64 : 72) - made.length);
-    for (let i = 0; i < need; i++) {
-      const rank = list.length ? 45 + i : i + 1;
+    // 아직 열리지 않은 드래프트: 지금 모의 드래프트에 오른 실제 후보들(순위가 높을수록 좋지만 편차가 있다)
+    const mock = !list.length && d.now && d.now.prospects && d.now.prospects[year] || [];
+    for (const [rank, name, pos, hgt, wgt, school, age] of mock) {
       const c = pickCurve(rank);
-      const p = genPlayer(G, { ovr: list.length ? c.ovr - 3 : c.ovr, pa: list.length ? c.pa - 4 : c.pa, age: 19.2 + Math.random() * 3.3 });
-      p.tid = -2; p.prospect = { year, realPick: null, fakeRank: list.length ? rank : null };
+      const p = genPlayer(G, { ovr: c.ovr, pa: c.pa, age: 20, name, pos, college: school });
+      p.hgt = hgt; p.wgt = wgt; p.born = year + 0.48 - age;
+      p.tid = -2; p.prospect = { year, realPick: null, mockRank: rank };
+      G.players[p.pid] = p; made.push(p);
+    }
+    // 부족하면 가상의 유망주로 채운다(실제 자료가 없는 미래 드래프트 포함)
+    const need = Math.max(0, (list.length || mock.length ? 64 : 72) - made.length);
+    for (let i = 0; i < need; i++) {
+      const known = list.length || mock.length;
+      const rank = known ? (mock.length ? 61 : 45) + i : i + 1;
+      const c = pickCurve(rank);
+      const p = genPlayer(G, { ovr: known ? c.ovr - 3 : c.ovr, pa: known ? c.pa - 4 : c.pa, age: 19.2 + Math.random() * 3.3 });
+      p.tid = -2; p.prospect = { year, realPick: null, fakeRank: known ? rank : null };
       G.players[p.pid] = p; made.push(p);
     }
     return made;
@@ -241,16 +252,47 @@
       if (prev) t.prevReal = [prev[5], prev[6]];
     }
 
-    // 그 시즌에 뛴 선수
+    // 가장 최근 시즌은 실제 소식(이적·부상·무소속)을 얹는다. roster: 'latest'(기본) / 'open'(개막 당시)
+    const now = d.now && d.now.season === Y ? d.now : null;
+    const latest = !!now && opt.roster !== 'open';
+    if (now) G.rosterBase = latest ? 'latest' : 'open';
+    const teamOf = ab => ab ? byAbbr[ab] || byFr[ab] : null;
     const minutesIn = {};
+    // 15명을 고를 때의 순서: 그 시즌 출전 시간 + 앞뒤 시즌 출전 시간 일부 + 능력(부상으로 몇 경기만 뛴 주전이 빠지지 않게)
+    const minsOf = z => z ? z[8] * z[10] / 10 : 0;
+    const keep = (p, list, s, extra = 0) => minsOf(s) + (s ? (s[9] || 0) * 5 : 0) + 0.35 * minsOf(list.find(x => x[0] === Y - 1)) + 0.2 * minsOf(list.find(x => x[0] === Y + 1)) + Math.max(0, p.ovr - 71) * 45 + extra;
+    // 이번 시즌 기록이 없는 선수: 팀에 있지만 못 뛰는 선수(부상 등), 나중에 계약한 선수, 무소속
+    const addAbsent = (rid, prev) => {
+      const h = now.hold[rid], mv = now.moves[rid];
+      if (!h && mv === undefined && !(prev && prev[0] === Y - 1 && prev[19] <= 36 && prev[8] * prev[10] / 10 > 250)) return;
+      const team = teamOf(latest && mv !== undefined ? mv : h ? h[0] : '');
+      let p;
+      if (prev) p = makeReal(G, rid, prev, team ? team.tid : -1);
+      else { // 이번에 지명된 신인인데 아직 뛰지 못한 선수
+        const bio = d.players[rid] || [rid], dr = bio[8] || [Y - 1, 2, 55, h[0]];
+        const c = pickCurve(dr[2]), body = h[3] || [];
+        p = genPlayer(G, { ovr: c.ovr, pa: c.pa, age: 20.5 + Math.random() * 1.5, name: bio[0], pos: body[0], college: bio[4] || '', tid: team ? team.tid : -1 });
+        if (body[1]) { p.hgt = body[1]; p.wgt = body[2]; }
+        p.rid = rid; p.draft = { year: dr[0], round: dr[1], pick: dr[2], abbr: dr[3] };
+        G.ridMap[rid] = p.pid; G.players[p.pid] = p;
+      }
+      if (h && h[1] && h[2] > G.date) p.injury = { type: h[1], days: U.dayDiff(G.date, h[2]) };
+      if (team) minutesIn[p.pid] = keep(p, snapsOf(rid), null, h && h[1] ? 420 : mv !== undefined ? 200 : 60);
+    };
+    // 그 시즌에 뛴 선수
     for (const [rid, list] of Object.entries(d.snaps)) {
+      if (now && now.gone[rid] !== undefined) continue;
       const s = list.find(x => x[0] === Y);
       if (s) {
-        const team = byAbbr[s[1].split('/')[0]];
+        const tms = s[1].split('/');
+        let ab = latest ? tms[tms.length - 1] : tms[0];
+        if (latest && now.moves[rid] !== undefined) ab = now.moves[rid];
+        const team = teamOf(ab);
         const p = makeReal(G, rid, s, team ? team.tid : -1);
-        minutesIn[p.pid] = s[8] * s[10] / 10 + (s[9] || 0) * 5;
+        minutesIn[p.pid] = keep(p, list, s);
         continue;
       }
+      if (now) { addAbsent(rid, list[list.length - 1]); continue; }
       // 시작 시즌을 통째로 쉰 선수(부상 등): 다음 시즌 팀으로, 시즌 결장 처리
       const prev = list.find(x => x[0] === Y - 1);
       if (!prev) continue;
@@ -259,42 +301,39 @@
         const team = byFr[(d.seasons[next[0]]?.teams.find(r => r[0] === next[1].split('/')[0]) || [])[2]];
         const p = makeReal(G, rid, prev, team ? team.tid : -1);
         if (team) p.injury = { type: '시즌 결장(장기 부상·개인 사정)', days: 230, out: true };
-        minutesIn[p.pid] = 300;
-      } else if (Y === d.last && prev[19] <= 34 && prev[8] * prev[10] / 10 > 300) {
-        // 최신 시즌: 아직 기록이 없는 선수. 신인 계약 중이면 지난 시즌 팀에 남기고, 나머지는 자유계약으로
-        const lastAbbr = prev[1].split('/').pop();
-        const team = byFr[(d.seasons[Y - 1]?.teams.find(r => r[0] === lastAbbr) || [])[2]];
-        const bio = d.players[rid];
-        const rookieDeal = bio && bio[8] && bio[8][1] === 1 && bio[8][0] >= Y - 4;
-        const p = makeReal(G, rid, prev, rookieDeal && team ? team.tid : -1);
-        if (rookieDeal && team) minutesIn[p.pid] = prev[8] * prev[10] / 10 * 0.8;
+        minutesIn[p.pid] = keep(p, list, null, 300);
       }
     }
-    // 직전 드래프트에서 뽑혔지만 아직 기록이 없는 신인(최신 드래프트)
-    for (const [pick, round, tm, rid] of (d.drafts[Y - 1] || [])) {
-      if (G.ridMap[rid] !== undefined || snapsOf(rid).length || Y - 1 < d.last - 2 || round > 1) continue;
-      const c = pickCurve(pick);
-      const team = byAbbr[tm] || byFr[tm];
-      const bio = d.players[rid] || [rid];
-      const p = genPlayer(G, { ovr: c.ovr, pa: c.pa, age: 20 + Math.random() * 1.5, name: bio[0], college: bio[4] || '', tid: team ? team.tid : -1 });
-      p.rid = rid; p.draft = { year: Y - 1, round, pick, abbr: tm }; G.ridMap[rid] = p.pid; G.players[p.pid] = p;
-      minutesIn[p.pid] = 200;
-    }
+    if (now) for (const rid of Object.keys(now.hold)) if (G.ridMap[rid] === undefined && !snapsOf(rid).length) addAbsent(rid, null);
 
     // 로스터 15명 제한: 실제 출전 시간이 적은 선수부터 자유계약으로
     for (const t of G.teams) {
       const ps = Object.values(G.players).filter(p => p.tid === t.tid).sort((a, b) => (minutesIn[b.pid] || 0) - (minutesIn[a.pid] || 0));
       ps.slice(15).forEach(p => { p.tid = -1; });
     }
-    // 계약
-    for (const p of Object.values(G.players)) initContract(G, p, Y);
+    // 계약(무소속 선수는 계약이 없다)
+    for (const p of Object.values(G.players)) { if (p.tid >= 0) initContract(G, p, Y); else p.contract = null; }
     // 드래프트 지명권(4년치)
-    for (const t of G.teams) for (let y = Y; y < Y + 4; y++) for (const rd of [1, 2]) G.picks.push({ id: `${y}-${rd}-${t.tid}`, season: y, round: rd, orig: t.tid, tid: t.tid });
+    for (const t of G.teams) for (let y = Y; y < Y + 4; y++) addPicks(G, t, y);
+    // 최신 시즌: 이미 거래된 지명권의 지금 주인
+    if (now && now.picks) for (const [y, rounds] of Object.entries(now.picks)) for (const [rd, own] of Object.entries(rounds)) for (const [from, to] of Object.entries(own)) {
+      const k = G.picks.find(x => x.season === +y && x.round === +rd && G.teams[x.orig].abbr === from), t = byAbbr[to];
+      if (k && t) k.tid = t.tid;
+    }
     // 올 시즌 드래프트 후보
     makeDraftClass(G, Y);
     for (const p of Object.values(G.players)) if (p.tid !== -2) p.yearsPro = p.yearsPro || 0;
     for (const p of Object.values(G.players)) G.nameSet[p.name] = 1;
     return G;
+  }
+
+  // 한 시즌의 지명권 두 장(리그 징계로 없어진 1라운드 지명권은 만들지 않는다)
+  function addPicks(G, t, y) {
+    const lost = D().now && D().now.forfeit && G.startYear === D().now.season && D().now.forfeit[t.abbr] || [];
+    for (const rd of [1, 2]) {
+      if (rd === 1 && lost.includes(y)) continue;
+      if (!G.picks.some(k => k.season === y && k.round === rd && k.orig === t.tid)) G.picks.push({ id: `${y}-${rd}-${t.tid}`, season: y, round: rd, orig: t.tid, tid: t.tid });
+    }
   }
 
   function initContract(G, p, y) {
@@ -345,6 +384,6 @@
     return s;
   };
 
-  HM.L = Object.assign(L, { create, makeDraftClass, makeReal, genPlayer, genName, initContract, snapAt, snapsOf, decodeSnap, realPeak, envFor, pickCurve, teamFromRow });
+  HM.L = Object.assign(L, { create, addPicks, makeDraftClass, makeReal, genPlayer, genName, initContract, snapAt, snapsOf, decodeSnap, realPeak, envFor, pickCurve, teamFromRow });
   HM.P = P;
 })();

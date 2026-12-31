@@ -8,9 +8,11 @@
   const BASE = { rim: 0.60, mid: 0.40 };
   const FOULC = { rim: 3, mid: 1, three: 0.35 };
   const PTS = { rim: 2, mid: 2, three: 3 };
-  const STRENGTH = 1.3, CAL = 0.042;
+  const STRENGTH = 1.38, CAL = 0.039;
   const BLK = { rim: 0.17, mid: 0.07, three: 0.02 };
   const ASTB = { rim: 0.47, mid: 0.52, three: 0.78 };
+  // 선수별 지시 -1 / 0 / +1: 공격 비중, 3점 시도, 돌파
+  const NOINS = {}, USE_K = [0.68, 1, 1.4], THREE_K = [0.6, 1, 1.35], DRIVE_K = [0.72, 1, 1.32];
 
   const TEMPLATE = [36, 34, 32, 31, 29, 24, 20, 15, 11, 8, 0, 0, 0, 0, 0];
   const TEMPLATE_PO = [39, 37, 35, 33, 31, 23, 18, 14, 10, 0, 0, 0, 0, 0, 0];
@@ -81,6 +83,21 @@
     return x;
   }
 
+  // 선수별 지시가 공격 효율(100포제션당 득점)에 주는 효과: 공격력이 좋은 선수에게 몰수록 오르고, 아무나 쏘게 하면 내려간다
+  function instrTermFor(O) {
+    let w0 = 0, w1 = 0, a = 0, b = 0, x = 0, any = false;
+    for (const r of O) {
+      const I = r.ins || NOINS; if (I.u || I.t || I.d) any = true;
+      const u0 = r.p.t.usg, u1 = u0 * USE_K[(I.u || 0) + 1];
+      w0 += u0; w1 += u1; a += u0 * r.p.o; b += u1 * r.p.o;
+      // 3점·돌파 비중을 바꾸는 것은 그 능력이 좋을 때만 이득이다
+      if (I.t) x += I.t * (r.p.a.tp - 62) / 40 * 0.45;
+      if (I.d) x += I.d * (r.p.a.ins - 62) / 40 * 0.45;
+    }
+    if (!any) return 0;
+    return clamp((b / (w1 || 1) - a / (w0 || 1)) * 0.55, -1.6, 1.6) + clamp(x, -1.2, 1.2) - 0.1;
+  }
+
   function shortName(name) {
     const parts = String(name).split(' ');
     if (parts.length <= 1) return name;
@@ -121,6 +138,7 @@
 
     prepTeam(src, side) {
       const avail = src.players.filter(p => !(p.injury && p.injury.days > 0));
+      const ins = src.instr || {};
       const tac = Object.assign({ pace: 1, focus: 'bal', def: 'man', reb: 'bal' }, src.tactics || {});
       let rot = src.rotation;
       const ids = new Set(avail.map(p => p.pid));
@@ -145,7 +163,7 @@
       if (fixed && rot.slots) rot.starters.forEach((id, i) => { if (id != null && i < 5) slotPos[id] = R.POS[i]; });
       const roster = avail.map(p => ({
         p, side, nm: p.name, pp: slotPos[p.pid] || p.pos, min: 0, energy: 1, fouls: 0, out: false, onCourt: false, starter: starters.includes(p.pid),
-        target: minutes[p.pid] || 0,
+        target: minutes[p.pid] || 0, ins: ins[p.pid] || null,
         s: { pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, orb: 0, drb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0, pm: 0 },
       }));
       const court = roster.filter(r => r.starter).slice(0, 5);
@@ -189,19 +207,25 @@
     tempo(t) { return t.tac.pace === 2 ? 0.92 : t.tac.pace === 0 ? 1.09 : 1; }
 
     tacticTerm(off, def) {
-      return tacticTermFor(off.court.map(r => r.p), def.court.map(r => r.p), off.tac, def.tac);
+      return tacticTermFor(off.court.map(r => r.p), def.court.map(r => r.p), off.tac, def.tac) + instrTermFor(off.court);
     }
 
     // ---------- 포제션 하나 ----------
     step() {
       if (this.done) return;
       const off = this.T[this.poss], def = this.T[1 - this.poss];
+      // 남은 시간이 거의 없으면 제대로 된 공격이 안 된다: 그대로 끝나거나 멀리서 급히 던진다
+      this.heave = false;
+      if (this.clock < 3.2) {
+        if (Math.random() > this.clock / 4.5) { this.tick(this.clock); return this.endPoss(); }
+        this.heave = true;
+      }
       const meanDur = 2880 / (2 * (this.env.pace || 98)) * (this.tempo(off) * 0.7 + this.tempo(def) * 0.3);
       let dur = clamp(meanDur * (0.55 + 0.9 * Math.random()), 3, 24);
-      const late = (this.q >= 4) && this.clock <= 48;
       const margin = this.score[off.side] - this.score[def.side];
-      // 막판 고의 파울
-      if (late && margin > 0 && margin <= 8 && this.clock > 2) {
+      // 막판 고의 파울: 뒤진 팀이 공격 제한 시간(24초) 안에 공을 되찾을 수 없을 때만 끊는다
+      const foulAt = margin >= 7 ? 50 : margin >= 4 ? 38 : margin === 3 ? 27 : 24;
+      if (this.q >= 4 && margin > 0 && margin <= 9 && this.clock <= foulAt && this.clock > 2) {
         dur = Math.min(this.clock, 2 + Math.random() * 5);
         this.tick(dur);
         this.rec({ t: 'poss', side: off.side, o: off.court.map(r => r.p.pid), d: def.court.map(r => r.p.pid) });
@@ -209,7 +233,7 @@
         this.foul(fouler);
         const shooter = U.wpick(off.court, off.court.map(r => r.p.t.usg));
         this.say(def.side, `${fouler.nm} 작전상 파울`);
-        this.freeThrows(off, def, shooter, 2, true);
+        if (this.freeThrows(off, def, shooter, 2, true) && this.clock > 0) this.runPossession(off, def);
         return this.endPoss();
       }
       // 막판 시계 관리: 동점·근소하게 뒤지면 마지막 슛, 앞서면 시간을 다 쓴다
@@ -255,7 +279,6 @@
     }
 
     endPeriod() {
-      const reg = this.q <= 4;
       if (this.live) this.say(-1, this.q <= 4 ? `${this.q}쿼터 종료 (${this.T[0].abbr} ${this.score[0]} : ${this.score[1]} ${this.T[1].abbr})` : `연장 ${this.q - 4}차 종료`, 'period');
       if (this.q >= 4 && this.score[0] !== this.score[1]) { this.done = true; return; }
       this.q++;
@@ -267,7 +290,6 @@
       }
       this.poss = (this.q === 2 || this.q === 3) ? 1 - this.firstPoss : this.firstPoss;
       if (this.q > 4) this.poss = Math.random() < 0.5 ? 0 : 1;
-      void reg;
     }
 
     addPts(side, n, r) {
@@ -327,11 +349,12 @@
       for (let i = 0; i < So.length; i++) {
         const r = So[i], a = r.p.a, t = r.p.t;
         const mdef = Sd[i] || Sd[0];
-        let u = Math.pow(t.usg, star ? 1.6 : motion ? 0.75 : 1.0) * (0.6 + 0.4 * r.energy);
+        const I = r.ins || NOINS;
+        let u = Math.pow(t.usg, star ? 1.6 : motion ? 0.75 : 1.0) * (0.6 + 0.4 * r.energy) * USE_K[(I.u || 0) + 1];
         usum += u;
-        let s3 = t.r3 * f3; if (e.tpp === 0) s3 = 0;
+        let s3 = t.r3 * f3 * THREE_K[(I.t || 0) + 1]; if (e.tpp === 0) s3 = 0;
         s3 = clamp(s3, 0, 0.92);
-        let sr = (1 - s3) * clamp(t.rim * fr, 0.05, 0.95);
+        let sr = (1 - s3) * clamp(t.rim * fr * DRIVE_K[(I.d || 0) + 1], 0.05, 0.95);
         let sm = 1 - s3 - sr;
         const fatigue = -(1 - r.energy) * 0.45;
         const clutch = late ? (a.cmp - 55) / 45 * 0.12 : 0;
@@ -387,8 +410,8 @@
         const mid = (lo + hi) / 2;
         if (this.expPPP(rows, mid, tov, oreb) < tgt) lo = mid; else hi = mid;
       }
-      const lam = (lo + hi) / 2;
-      this.cycle(off, def, rows, lam, tov, oreb, 0);
+      const lam = (lo + hi) / 2 - (this.heave ? 1.5 : 0);
+      this.cycle(off, def, rows, lam, this.heave ? 0.02 : tov, oreb, 0);
     }
 
     cycle(off, def, rows, lam, tov, oreb, n) {
@@ -414,7 +437,7 @@
         if (this.T[def.side].tfouls >= 5) {
           const row = U.wpick(rows, rows.map(x => x.u));
           this.say(def.side, `${fouler.nm} 파울 — 보너스 자유투`);
-          this.freeThrows(off, def, row.r, 2, true);
+          this.afterFT(this.freeThrows(off, def, row.r, 2, true), off, def, rows, lam, tov, oreb, n);
           return;
         }
         this.tick(2);
@@ -422,7 +445,7 @@
       const row = this.forceThree ? U.wpick(rows, rows.map(x => x.u * Math.pow(x.r.p.a.tp, 2))) : U.wpick(rows, rows.map(x => x.u));
       const r = row.r;
       let type = U.wpick(['rim', 'mid', 'three'], [row.sh.rim * (n ? 1.6 : 1), row.sh.mid, row.sh.three * (n ? 0.7 : 1)]);
-      if (this.forceThree && this.env.tpp > 0) type = 'three';
+      if ((this.forceThree || (this.heave && !n)) && this.env.tpp > 0) type = 'three';
       const fouled = Math.random() < row.f[type];
       const p = sigmoid(row.L[type] + lam + (n && type === 'rim' ? 0.15 : 0));
       const made = Math.random() < p;
@@ -451,7 +474,7 @@
         if (fouled) {
           const fl = row.mdef; this.foul(fl);
           this.say(def.side, `앤드원! ${fl.nm} 파울`);
-          this.freeThrows(off, def, r, 1, false);
+          this.afterFT(this.freeThrows(off, def, r, 1, true), off, def, rows, lam, tov, oreb, n);
         }
         return;
       }
@@ -460,7 +483,7 @@
         this.foul(fl);
         this.rec(Object.assign({ t: 'shot', side: off.side, pid: r.p.pid, type, made: false, fouled: true }, loc));
         this.say(def.side, `${fl.nm} 슈팅 파울 — ${r.nm} 자유투 ${v}개`);
-        this.freeThrows(off, def, r, v, true);
+        this.afterFT(this.freeThrows(off, def, r, v, true), off, def, rows, lam, tov, oreb, n);
         return;
       }
       r.s.fga++; if (type === 'three') r.s.tpa++;
@@ -495,25 +518,36 @@
       }
     }
 
+    // 자유투 k개. 마지막 것이 빗나가 공격 리바운드를 잡으면 true를 돌려준다(공격 계속)
     freeThrows(off, def, r, k, liveBall) {
-      let made = 0;
+      let made = 0, last = false;
       const q = clamp(0.40 + 0.0055 * r.p.a.ft + (this.q >= 4 && this.clock < 120 ? (r.p.a.cmp - 60) / 45 * 0.03 : 0), 0.3, 0.96);
       for (let i = 0; i < k; i++) {
         r.s.fta++;
-        if (Math.random() < q) { r.s.ftm++; made++; this.addPts(off.side, 1, r); }
+        last = Math.random() < q;
+        if (last) { r.s.ftm++; made++; this.addPts(off.side, 1, r); }
       }
       this.rec({ t: 'ft', side: off.side, pid: r.p.pid, k, made });
       if (this.live) this.say(off.side, `${r.nm} 자유투 ${k}개 중 ${made}개 성공`, 'ft');
-      if (liveBall && made < k) {
-        // 마지막 자유투 실패: 리바운드
-        if (Math.random() < 0.13) {
-          const rb = U.wpick(off.court, off.court.map(x => Math.pow(x.p.a.orb, 1.1)));
-          if (Math.random() < 0.6) rb.s.orb++;
-        } else {
-          const rb = U.wpick(def.court, def.court.map(x => Math.pow(x.p.a.drb, 1.1) * Math.pow(x.p.hgt / 200, 1.5)));
-          if (Math.random() < 0.6) rb.s.drb++;
-        }
+      if (!liveBall || last) return false;
+      // 마지막 자유투 실패: 리바운드 다툼
+      if (Math.random() < 0.12) {
+        const rb = U.wpick(off.court, off.court.map(x => Math.pow(x.p.a.orb, 1.1) * Math.pow(x.p.hgt / 200, 1.5)));
+        rb.s.orb++;
+        this.rec({ t: 'reb', side: off.side, pid: rb.p.pid, off: true });
+        this.say(off.side, `${rb.nm} 공격 리바운드`, 'oreb');
+        return true;
       }
+      const rb = U.wpick(def.court, def.court.map(x => Math.pow(x.p.a.drb, 1.1) * Math.pow(x.p.hgt / 200, 1.5)));
+      if (Math.random() < 0.87) rb.s.drb++;
+      this.rec({ t: 'reb', side: def.side, pid: rb.p.pid, off: false });
+      return false;
+    }
+    // 자유투 뒤 공격 리바운드를 잡았으면 이어서 공격한다
+    afterFT(kept, off, def, rows, lam, tov, oreb, n) {
+      if (!kept || n >= 3) return;
+      this.tick(Math.min(this.clock, 2 + Math.random() * 4));
+      if (this.clock > 0) this.cycle(off, def, rows, lam, tov, oreb, n + 1);
     }
 
     // ---------- 선수 교체 ----------
@@ -572,12 +606,14 @@
 
     // 부상 확인(경기 후 리그에서 반영)
     checkInjuries() {
-      for (const t of this.T) for (const r of t.court) {
-        if (!r.out && Math.random() < 0.00023 * (this.possTick || 1)) {
-          r.out = true;
+      for (const t of this.T) {
+        let hurt = false;
+        for (const r of t.court) if (!r.out && Math.random() < 0.00023) {
+          r.out = true; r.hurt = true; hurt = true;
           this.injuries.push(r.p.pid);
           this.say(t.side, `${r.nm} 부상으로 코트를 떠납니다`, 'bad');
         }
+        if (hurt && !this.done) this.subs(t);
       }
     }
 
@@ -615,5 +651,5 @@
     return clamp(6.0 + gmsc / 9 + (s.pm || 0) / 50 - (perMin < 8 ? 0.2 : 0), 3.5, 10);
   }
 
-  HM.Sim = { Game, autoRotation, rating, shortName, tacticTermFor };
+  HM.Sim = { Game, autoRotation, rating, shortName, tacticTermFor, instrTermFor };
 })();
