@@ -251,6 +251,7 @@
     }
     genSchedule(G);
     if (first && !G.talentRef) G.talentRef = Prog.measure(G);
+    if (first && HM.Dyn) { HM.Dyn.baseline(G); HM.Dyn.monthly(G); }
     L.computeLgAdj(G);
     setExpectation(G);
     G.dead = (G.dead || []).filter(x => x.exp >= y);
@@ -288,11 +289,14 @@
     if (add.length && tid === G.userTid) msg(G, '부상 구제 긴급 계약', `뛸 수 있는 선수가 모자라 최저 연봉으로 <b>${add.map(p => p.name).join(', ')}</b> 선수와 시즌 끝까지 계약했습니다. 로스터가 15명을 넘으면 부상자가 돌아올 때 정리하세요.`, { type: 'contract' });
     return add;
   }
+  // 부상 위험(1 = 리그 평균): 최근 출전 부하(하루마다 13%씩 줄어드는 출전 시간 합)와 나이
+  const LOAD_KEEP = 0.87;
+  function injRisk(G, p) { return Math.round(U.clamp(0.72 + U.clamp(((p.ld || 0) - 60) / 170, 0, 0.75) + Math.max(0, P.age(p, G.season) - 31) * 0.04, 0.7, 2) * 100) / 100; }
   function gameTeam(G, tid, playoffs) {
     const t = G.teams[tid];
     ensurePlayable(G, tid);
     const players = L.roster(G, tid).filter(p => !(p.injury && p.injury.days > 0));
-    for (const p of players) p.moralePen = (p.morale ?? 60) < 30 ? 0.8 : 0;
+    for (const p of players) { p.moralePen = (p.morale ?? 60) < 30 ? 0.8 : 0; p.injK = injRisk(G, p); }
     return { tid, name: t.ko, abbr: t.abbr, players, tactics: t.tactics, rotation: tid === G.userTid ? t.rotation : { auto: true }, instr: tid === G.userTid ? t.instr : null };
   }
   function hcaFor(y) { return y <= 1990 ? 3.6 : y <= 2010 ? 3.1 : 2.4; }
@@ -356,6 +360,7 @@
         const p = G.players[s.pid]; if (!p) continue;
         if (!s.min) continue;
         const r = Sim.rating(s); s.rat = r;
+        p.ld = Math.round(((p.ld || 0) + s.min / 60) * 10) / 10;
         if (g.type !== 'cup') {
           const l = addLine(p, G.season, side.tid, po);
           l.gp++; l.gs += s.gs; l.min += s.min / 60;
@@ -374,14 +379,15 @@
     }
     for (const pid of res.injuries) { const p = G.players[pid]; if (p) injure(G, p); }
     // 우리 경기는 슛 차트와 하이라이트를 함께 보관한다(장면 기록 전체는 버린다)
-    let shots = null, hl = null;
+    let shots = null, hl = null, flow = null;
     if (res.plays && HM.HL) {
       const nameOf = pid => G.players[pid] ? Sim.shortName(G.players[pid].name) : '?';
       shots = HM.HL.compactShots(res.plays);
       hl = HM.HL.compactHl(HM.HL.top(HM.HL.analyze(res.plays, nameOf, s => G.teams[s === 0 ? g.h : g.a].abbr), 10));
+      flow = HM.Dyn ? HM.Dyn.flowOf(res.plays, res.ot) : null;
       delete res.plays;
     }
-    if (g.h === G.userTid || g.a === G.userTid || po || g.type === 'playin' || g.type === 'cup') G.games[g.gid] = Object.assign({ gid: g.gid, date: g.date, h: g.h, a: g.a, type: g.type, res }, shots ? { shots, hl } : {});
+    if (g.h === G.userTid || g.a === G.userTid || po || g.type === 'playin' || g.type === 'cup') G.games[g.gid] = Object.assign({ gid: g.gid, date: g.date, h: g.h, a: g.a, type: g.type, res }, g.cup ? { cup: g.cup } : {}, g.neutral ? { neutral: 1 } : {}, shots ? { shots, hl } : {}, flow ? { flow } : {});
     if (G.userTid === g.h || G.userTid === g.a) {
       G.lastUserGame = g.gid;
       // 팬 열기
@@ -941,10 +947,12 @@
     G.logs = {}; G.logsSeason = G.season + 1;
     G.season++;
     const y = G.season;
+    if (HM.Dyn) HM.Dyn.baseline(G); // 지난 시즌 끝 능력치(화살표 비교용)
     Prog.developAll(G);
     Prog.normalize(G);
     for (const p of Object.values(G.players)) {
       if (p.tid >= -1) { p.morale = U.clamp((p.morale ?? 60) * 0.5 + 32, 20, 90); }
+      delete p.ld;
       if (p.injury && p.injury.days > 0) p.injury.days = Math.max(0, p.injury.days - 90);
       if (p.injury && p.injury.days <= 0) p.injury = null;
     }
@@ -1027,6 +1035,7 @@
   function dailyUpdates(G) {
     const monday = new Date(G.date + 'T12:00:00Z').getUTCDay() === 1;
     for (const p of Object.values(G.players)) {
+      if (p.ld) { p.ld = Math.round(p.ld * LOAD_KEEP * 10) / 10; if (p.ld < 1) delete p.ld; }
       if (p.injury && p.injury.days > 0) {
         p.injury.days--;
         if (p.injury.days <= 0) {
@@ -1035,8 +1044,10 @@
         }
       }
     }
+    if (HM.Dyn && G.date.endsWith('-01')) HM.Dyn.monthly(G);
     if (monday) { // 자연 성장·포지션 변경 제안은 매주 월요일
       Prog.naturalTick(G);
+      if (HM.Dyn) HM.Dyn.checkPromises(G);
       if (HM.Lineup) HM.Lineup.posCheck(G);
     }
     if (G.phase === 'regular') {
@@ -1127,6 +1138,6 @@
     coachName, nextUserGame, postDue, seriesHome, coachOfYear, doLottery, ensurePlayable, dailyUpdates, startPostseason, startPlayoffs, endSeason,
     calendar, genSchedule, setupSeason, standings, gamesBehind, userGameToday, day, makeGame, record, playGameQuick, afterPostseasonGame,
     startDraft, draftPlayer, draftUntilUser, finishDraft, endResign, newSeason, autoSet, autoDraftAll, autoResignUser,
-    watchList, shortlist, matchWatch, watchHits, watchSummary, scanFA, mgrSet, injure, seasonLine, msg, news, welcome, roundName, tradeText, bestOf, KEYS, playoffTeams,
+    watchList, shortlist, matchWatch, watchHits, watchSummary, scanFA, mgrSet, injure, injRisk, seasonLine, msg, news, welcome, roundName, tradeText, bestOf, KEYS, playoffTeams,
   };
 })();

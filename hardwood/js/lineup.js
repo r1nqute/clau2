@@ -194,7 +194,7 @@
     const KO = R.POS_KO;
     const fitTxt = f.rank.map(r => `${r.pos} ${r.score}`).join(' · ');
     S.msg(G, `포지션 변경 제안: ${p.name} (${from} → ${to})`,
-      `<p>수석 코치: 이번 시즌 기록과 능력치를 보면 <b>${U.esc(p.name)}</b>은(는) ${KO[from]}(${from})보다 <b>${KO[to]}(${to})</b>에 더 잘 맞습니다.</p>
+      `<p>수석 코치: 이번 시즌 기록과 능력치를 보면 <b>${U.esc(p.name)}</b> 선수는 ${KO[from]}(${from})보다 <b>${KO[to]}(${to})</b>에 더 잘 맞습니다.</p>
       ${why.length ? `<ul>${why.map(r => `<li>${r.txt}</li>`).join('')}</ul>` : ''}
       <p class="small muted">포지션 적합도: ${fitTxt}</p>
       <p class="small muted">포지션은 경기에서 누구를 막는지(매치업), 코치의 선발·교체 구성, 매니저 모드의 포지션 진단에 쓰입니다. 능력치는 바뀌지 않습니다. 주전 라인업에서 자리만 바꿔 써 볼 수도 있습니다.</p>`,

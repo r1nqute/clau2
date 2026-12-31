@@ -18,7 +18,7 @@
   App.tchip = (t, txt) => t ? `<span class="tchip" style="${App.tstyle(t)}">${esc(txt || t.abbr)}</span>` : '';
   App.tlink = t => t ? `<a class="lnk" href="#/team/${t.tid}">${esc(t.ko)}</a>` : '-';
   App.tname = tid => tid >= 0 ? App.G.teams[tid].ko : tid === -1 ? '자유계약' : tid === -2 ? '드래프트 후보' : '은퇴';
-  App.plink = p => p ? `<a class="lnk nm" href="#/player/${p.pid}">${esc(p.name)}</a>` : '-';
+  App.plink = (p, txt) => p ? `<a class="lnk nm" data-pid="${p.pid}" href="#/player/${p.pid}">${esc(txt || p.name)}</a>` : '-';
   App.ovrCls = v => v >= 90 ? 'o5' : v >= 82 ? 'o4' : v >= 75 ? 'o3' : v >= 68 ? 'o2' : 'o1';
   App.ovr = v => `<span class="ovr ${App.ovrCls(v)}">${Math.round(v)}</span>`;
   App.stars = v => {
@@ -50,11 +50,11 @@
     let m = document.querySelector('meta[name="theme-color"]');
     if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
     m.content = App.isDark() ? '#1a2129' : '#ffffff';
-    document.querySelectorAll('[data-act="themeToggle"]').forEach(b => { b.textContent = App.isDark() ? '☀️' : '🌙'; b.title = App.isDark() ? '밝은 화면으로' : '다크 모드로'; });
+    document.querySelectorAll('[data-act="themeToggle"]').forEach(b => { b.innerHTML = HM.Icon(App.isDark() ? 'sun' : 'moon'); b.title = App.isDark() ? '밝은 화면으로' : '다크 모드로'; });
   };
   App.setTheme = v => { try { localStorage.setItem('hw-theme', v); } catch (e) { /* 무시 */ } App.applyTheme(); };
   App.acts.themeToggle = () => { App.setTheme(App.isDark() ? 'light' : 'dark'); App.toast(App.isDark() ? '다크 모드' : '밝은 화면'); if (App.route.name === 'settings') App.rerender(); };
-  App.themeBtn = () => `<button class="iconbtn" data-act="themeToggle" title="${App.isDark() ? '밝은 화면으로' : '다크 모드로'}" aria-label="테마 바꾸기">${App.isDark() ? '☀️' : '🌙'}</button>`;
+  App.themeBtn = () => `<button class="iconbtn" data-act="themeToggle" title="${App.isDark() ? '밝은 화면으로' : '다크 모드로'}" aria-label="테마 바꾸기">${HM.Icon(App.isDark() ? 'sun' : 'moon')}</button>`;
   if (mq && mq.addEventListener) mq.addEventListener('change', () => App.applyTheme());
 
   // ---------- 정렬되는 표 ----------
@@ -77,18 +77,27 @@
     }
     if (opt.limit) list = list.slice(0, opt.limit);
     const head = cols.map(c => `<th class="${c.cls || ''} ${st && st.k === c.k ? 'sorted' : ''}" ${c.nosort ? '' : `data-sort="${id}|${c.k}"`} title="${esc(c.title || '')}">${c.label}${st && st.k === c.k ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
-    const body = list.map((r, i) => `<tr class="${opt.rowCls ? opt.rowCls(r, i) : ''}">${cols.map(c => `<td class="${c.cls || ''}">${c.f ? c.f(r, i) : esc(r[c.k] ?? '')}</td>`).join('')}</tr>`).join('');
-    return `<div class="tw"><table class="t" id="tbl-${id}"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="empty">없음</td></tr>`}</tbody></table></div>`;
+    const body = list.map((r, i) => `<tr class="${opt.rowCls ? opt.rowCls(r, i) : ''}"${r.pid !== undefined && r.a ? ` data-pid="${r.pid}"` : ''}>${cols.map(c => `<td class="${c.cls || ''}">${c.f ? c.f(r, i) : esc(r[c.k] ?? '')}</td>`).join('')}</tr>`).join('');
+    return `<div class="tw${opt.stick ? ' stick' : ''}"><table class="t" id="tbl-${id}"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="empty">없음</td></tr>`}</tbody></table></div>`;
   };
 
   // ---------- 모달·알림·진행 ----------
   App.modal = (title, body, foot = '', opt = {}) => {
     const m = document.getElementById('modal');
-    m.innerHTML = `<div class="box ${opt.wide ? 'wide' : ''}"><div class="mh"><b>${title}</b><button class="x" data-act="closeModal" aria-label="닫기">✕</button></div><div class="mb">${body}</div>${foot ? `<div class="mf">${foot}</div>` : ''}</div>`;
+    App.hideCard && App.hideCard();
+    if (App.modalOpen) settle(); // 다른 창이 덮으면 앞서 기다리던 답은 취소로 친다
+    m.innerHTML = `<div class="box ${opt.wide ? 'wide' : ''}" role="dialog" aria-modal="true" tabindex="-1"><div class="mh"><b>${title}</b><button class="x" data-act="closeModal" aria-label="닫기">${HM.Icon('close')}</button></div><div class="mb">${body}</div>${foot ? `<div class="mf">${foot}</div>` : ''}</div>`;
     m.classList.add('on');
     App.modalOpen = true;
+    HM.Charts.mount(m);
+    const f = m.querySelector('.mf .btn.pri') || m.firstChild; if (f && f.focus) f.focus({ preventScroll: true });
   };
-  App.closeModal = () => { const m = document.getElementById('modal'); m.classList.remove('on'); m.innerHTML = ''; App.modalOpen = false; };
+  // 창이 답 없이 닫히면(✕·바깥 누르기·Esc) 기다리던 쪽에 '취소'를 돌려준다
+  function settle() {
+    const c = App._confirmRes, k = App._pickRes; App._confirmRes = null; App._pickRes = null;
+    if (c) c(false); if (k) k(null);
+  }
+  App.closeModal = () => { const m = document.getElementById('modal'); m.classList.remove('on'); m.innerHTML = ''; App.modalOpen = false; settle(); };
   App.toast = (t, ms = 2200) => {
     const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on');
     clearTimeout(App._tt); App._tt = setTimeout(() => el.classList.remove('on'), ms);
@@ -100,91 +109,16 @@
     b.classList.add('on');
   };
   App.confirm = (title, body, okText = '확인') => new Promise(res => {
-    App._confirmRes = res;
     App.modal(title, body, `<button class="btn" data-act="confirmNo">취소</button><button class="btn pri" data-act="confirmYes">${okText}</button>`);
+    App._confirmRes = res;
   });
-  App.acts.confirmYes = () => { App.closeModal(); App._confirmRes && App._confirmRes(true); };
-  App.acts.confirmNo = () => { App.closeModal(); App._confirmRes && App._confirmRes(false); };
+  App.acts.confirmYes = () => { const r = App._confirmRes; App._confirmRes = null; App.closeModal(); r && r(true); };
+  App.acts.confirmNo = () => App.closeModal();
   App.acts.closeModal = () => App.closeModal();
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   App.sleep = sleep;
 
-  // ---------- 틀 그리기 ----------
-  // 왼쪽 메뉴: 묶음별
-  const NAV = [
-    ['팀', [['home', '🏠', '홈'], ['inbox', '✉️', '받은 편지함'], ['squad', '👥', '선수단'], ['tactics', '📋', '전술·로테이션'], ['manager', '🧠', '매니저 모드']]],
-    ['시즌', [['schedule', '📅', '일정·결과'], ['standings', '🏆', '순위·플레이오프'], ['stats', '📊', '리그 통계']]],
-    ['선수 이동', [['trade', '🔄', '트레이드'], ['fa', '✍️', '자유계약'], ['draft', '🎓', '드래프트'], ['finance', '💰', '재정·계약']]],
-    ['리그', [['league', '🏟️', '리그·팀'], ['history', '📜', '기록실']]],
-    ['', [['settings', '⚙️', '저장·설정']]],
-  ];
-  // 구단 색을 화면 전체에(상단 막대·판넬 머리띠·선택 표시)
-  App.clubColors = t => {
-    const st = document.documentElement.style;
-    if (!t) { ['--club', '--club2', '--clubt'].forEach(k => st.removeProperty(k)); return; }
-    st.setProperty('--club', t.colors[0]); st.setProperty('--club2', t.colors[1] || t.colors[0]); st.setProperty('--clubt', App.textOn(t.colors[0]));
-  };
-  App.frame = () => {
-    const G = App.G, t = G.teams[G.userTid];
-    const unread = G.inbox.filter(m => !m.read).length;
-    const r = L.rec(G, G.userTid);
-    const badge = k => (k === 'inbox' && unread ? `<span class="badge">${unread}</span>` : '') + (k === 'draft' && G.phase === 'draft' ? '<span class="badge">!</span>' : '') + (k === 'finance' && G.phase === 'resign' ? '<span class="badge">!</span>' : '') + (k === 'fa' && G.inbox.some(m => m.type === 'scout' && !m.read) ? '<span class="badge">🔔</span>' : '');
-    const nav = NAV.map(([g, items]) => (g ? `<div class="grp">${g}</div>` : '<div class="sep"></div>') + items.map(n => `<a href="#/${n[0]}" class="${App.route.name === n[0] ? 'on' : ''}"><span class="ic">${n[1]}</span>${n[2]}${badge(n[0])}</a>`).join('')).join('');
-    const contLabel = App.contLabel();
-    App.clubColors(t);
-    return `
-    <div id="app">
-      <header id="top">
-        <button class="menu-btn" data-act="menu" aria-label="메뉴">☰</button>
-        <div class="brand hide-m"><i></i><span>하드우드 매니저</span></div>
-        <div class="histbtns"><button class="hbtn" data-act="histBack" ${App.canBack() ? '' : 'disabled'} aria-label="뒤로" title="뒤로">‹</button><button class="hbtn fwd" data-act="histFwd" ${App.canFwd() ? '' : 'disabled'} aria-label="앞으로" title="앞으로">›</button></div>
-        <a class="topteam" href="#/home"><span class="tbadge" style="${App.tstyle(t)}">${esc(t.abbr)}</span>
-          <span class="meta"><b>${esc(t.ko)}</b><span>${r.w}승 ${r.l}패 · ${App.phaseTxt(G.phase)}</span></span></a>
-        <div class="qsearch"><input type="search" id="qs" placeholder="선수·팀 찾기  ( / )" autocomplete="off" data-input="qsearch" aria-label="선수·팀 찾기"><div class="qres" id="qres" hidden></div></div>
-        <div class="topdate"><b>${U.fmtDate(G.date)}</b><span>${U.seasonLabel(G.season)} 시즌</span></div>
-        <button class="iconbtn qbtn" data-act="qsToggle" aria-label="찾기">⌕</button>
-        ${App.themeBtn()}
-        <div class="cont"><button data-act="cont" data-mode="next">${contLabel} ▸</button><button class="more" data-act="contMenu" aria-label="진행 방식">▾</button></div>
-      </header>
-      <nav id="side" class="nav">${nav}</nav>
-      <main id="main"></main>
-      <div id="bottombar"><div class="d"><b>${U.fmtDate(G.date)}</b><span>${U.seasonLabel(G.season)} · ${App.phaseTxt(G.phase)}</span></div>
-        <div class="cont"><button data-act="cont" data-mode="next">${contLabel} ▸</button><button class="more" data-act="contMenu" aria-label="진행 방식">▾</button></div></div>
-    </div>`;
-  };
-  // ---------- 빠른 찾기(선수·팀) ----------
-  App.acts.qsearch = el => {
-    const box = document.getElementById('qres'); if (!box) return;
-    const q = el.value.trim().toLowerCase();
-    if (!q) { box.hidden = true; box.innerHTML = ''; return; }
-    const G = App.G;
-    const teams = G.teams.filter(t => t.ko.toLowerCase().includes(q) || t.name.toLowerCase().includes(q) || t.abbr.toLowerCase() === q).slice(0, 4);
-    const players = Object.values(G.players).filter(p => p.name.toLowerCase().includes(q))
-      .sort((a, b) => ((a.tid < 0) - (b.tid < 0)) || ((a.tid === -3) - (b.tid === -3)) || b.ovr - a.ovr).slice(0, 8);
-    const where = p => p.tid >= 0 ? App.tchip(G.teams[p.tid]) : `<span class="pill">${p.tid === -1 ? 'FA' : p.tid === -2 ? '드래프트' : '은퇴'}</span>`;
-    box.innerHTML = (teams.length ? `<div class="qh">팀</div>` + teams.map(t => `<a href="#/team/${t.tid}">${App.tchip(t)} <b>${esc(t.ko)}</b> <span class="small muted">${esc(t.name)}</span></a>`).join('') : '')
-      + (players.length ? `<div class="qh">선수</div>` + players.map(p => `<a href="#/player/${p.pid}">${where(p)} <b>${esc(p.name)}</b> <span class="small muted">${p.pos} · ${App.age(p)}세</span><span class="sp"></span>${p.tid !== -3 ? App.ovr(p.ovr) : ''}</a>`).join('') : '')
-      || '<div class="qe">찾는 선수·팀이 없습니다</div>';
-    box.hidden = false;
-  };
-  App.acts.qsToggle = () => {
-    const top = document.getElementById('top'); if (!top) return;
-    top.classList.toggle('searching');
-    if (top.classList.contains('searching')) setTimeout(() => document.getElementById('qs')?.focus(), 0);
-  };
-  document.addEventListener('keydown', e => {
-    const qs = document.getElementById('qs');
-    if (e.target === qs) {
-      if (e.key === 'Enter') { const a = document.querySelector('#qres a'); if (a) { e.preventDefault(); App.go(a.getAttribute('href')); } }
-      if (e.key === 'Escape') { qs.value = ''; App.acts.qsearch(qs); qs.blur(); document.getElementById('top')?.classList.remove('searching'); }
-      return;
-    }
-    if (e.key === '/' && qs && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !App.modalOpen) { e.preventDefault(); qs.focus(); }
-  });
-  document.addEventListener('click', e => {
-    const box = document.getElementById('qres');
-    if (box && !box.hidden && !e.target.closest('.qsearch')) { box.hidden = true; document.getElementById('top')?.classList.remove('searching'); }
-  });
+  // ---------- 틀 ---------- 메뉴·제목 막대·찾기·선수 카드는 ui-frame.js
   App.contLabel = () => {
     const G = App.G;
     if (App.live && !App.live.finished) return '생중계로';
@@ -200,6 +134,7 @@
   App.render = () => {
     const root = document.getElementById('root');
     const G = App.G;
+    HM.Charts.reset(); App.hideCard && App.hideCard();
     if (!G || App.route.name === 'title') {
       App.clubColors(null);
       root.innerHTML = `<div id="main-title">${App.screens.title()}</div>`;
@@ -207,16 +142,30 @@
       return;
     }
     if (App.route.name === 'live' && !App.live) App.route = { name: 'home', params: [] };
-    const scroll = window.scrollY;
-    root.innerHTML = App.frame();
+    const scroll = window.scrollY, focus = App.keepScroll ? focusKey() : null;
     const fn = App.screens[App.route.name] || App.screens.home;
+    App._head = {};
     let html;
     try { html = fn(...App.route.params); } catch (e) { console.error(e); html = `<div class="card"><h2>화면을 그리지 못했습니다</h2><pre class="small">${esc(e.stack || e)}</pre></div>`; }
-    document.getElementById('main').innerHTML = html;
+    if (!document.getElementById('app')) root.innerHTML = App.skeleton();
+    App.drawFrame();
+    const main = document.getElementById('main');
+    main.className = 'r-' + App.route.name;
+    main.innerHTML = html;
     const af = App.afters[App.route.name]; if (af) af(...App.route.params);
+    HM.Charts.mount(main);
     if (App.keepScroll) window.scrollTo(0, scroll); else window.scrollTo(0, 0);
+    if (focus) { const el = document.querySelector(focus); if (el) el.focus({ preventScroll: true }); }
     App.keepScroll = false;
   };
+  // 다시 그린 뒤에도 키보드 초점이 같은 단추에 남게 한다
+  function focusKey() {
+    const el = document.activeElement;
+    if (!el || el === document.body || !el.closest('#main,#sub')) return null;
+    if (el.id) return '#' + CSS.escape(el.id);
+    const at = [...el.attributes].filter(x => x.name.startsWith('data-') || x.name === 'href' || x.name === 'value' && el.type === 'radio');
+    return at.length ? el.tagName.toLowerCase() + at.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('') : null;
+  }
   App.rerender = () => { App.keepScroll = true; App.render(); };
   // 화면 이동: 단독 실행이면 주소의 #/화면, 다른 페이지 안(아티팩트 등)이면 페이지 안에서만 옮긴다
   let framed = false;
@@ -290,11 +239,9 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && App.modalOpen) App.closeModal();
   });
-  App.acts.menu = () => document.getElementById('side').classList.toggle('open');
   App.acts.tab = el => { App.ui.tabs[el.dataset.group] = el.dataset.tab; App.rerender(); };
 
   // ---------- 저장 ----------
-  // 이 기기(브라우저)에 바로 저장하고, 클라우드에는 최대 40초에 한 번 모아서 올린다
   // 이 기기에는 바로, 클라우드에는 1분에 한 번 모아서(앱을 내리거나 닫을 때·직접 저장할 때는 바로) 올린다
   let cloudTimer = null, lastCloud = 0, dirtyTimer = null;
   const CLOUD_EVERY = 60000;
@@ -368,7 +315,7 @@
     }
     if (!opts.length) opts.push(['next', App.contLabel(), '']);
     App.modal('진행 방식', `<div class="grid">${opts.map(o => `<button class="btn" style="justify-content:flex-start;padding:12px;flex-wrap:wrap;gap:8px" data-act="cont" data-mode="${o[0]}"><b>${o[1]}</b><span class="muted small">${o[2]}</span></button>`).join('')}</div>
-      <div class="row" style="margin-top:12px"><a class="lnk small" href="#/settings" data-act="closeModalGo">⚙️ 자동 진행(턴 끄기) 설정</a></div>`);
+      <div class="row" style="margin-top:12px"><a class="lnk small" href="#/settings/auto" data-act="closeModalGo">자동 진행(턴 끄기) 설정 ›</a></div>`);
   };
   App.acts.closeModalGo = el => { App.closeModal(); App.go(el.getAttribute('href')); };
 
@@ -485,7 +432,7 @@
     if (G.phase === 'draft' && startPhase !== 'draft') return App.go('#/draft');
     if (G.phase === 'resign' && startPhase !== 'resign') return App.go('#/finance');
     if (G.phase === 'fa' && startPhase !== 'fa') return App.go('#/fa');
-    if (G.phase !== startPhase && (G.phase === 'playoffs' || G.phase === 'playin')) return App.go('#/standings');
+    if (G.phase !== startPhase && (G.phase === 'playoffs' || G.phase === 'playin')) return App.go('#/standings/playoffs');
     if (G.season !== startSeason && (G.phase === 'preseason' || G.phase === 'regular')) return App.go('#/inbox');
     App.rerender();
   };
@@ -496,7 +443,7 @@
     const m = G.inbox.find(x => x.type === 'scout');
     if (!m) return;
     m.read = true;
-    App.modal('🔔 관심 FA가 시장에 나왔습니다', `<div class="mbody">${m.body}</div>`,
+    App.modal('관심 FA가 시장에 나왔습니다', `<div class="mbody">${m.body}</div>`,
       `<button class="btn" data-act="cont" data-mode="next">계속 진행</button><button class="btn pri" data-act="scoutGo" data-id="${m.id}">자유계약 화면에서 보기</button>`);
   };
 

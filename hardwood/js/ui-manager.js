@@ -107,7 +107,7 @@
     return `<div class="row nowrap" style="gap:10px"><span class="tbadge" style="${App.tstyle(t)}">${esc(t.abbr)}</span><div style="min-width:0"><b>${esc(t.ko)}</b> <span class="small muted">${App.recTxt(oppTid)} · 상대 전술: ${TXT.focus[mu.tac.focus]}, ${TXT.def[mu.tac.def]}</span>
       <div class="small" style="margin-top:2px">핵심 선수: ${mu.key.map(p => `${App.plink(p)} ${Math.round(p.ovr)}`).join(', ')}${mu.out.length ? ` · <span style="color:var(--bad)">결장: ${mu.out.map(p => esc(p.name)).join(', ')}</span>` : ''}</div></div></div>
       <div class="row" style="margin-top:8px">${notes || '<span class="small muted">두드러진 강점·약점이 없는 팀입니다.</span>'}</div>
-      <div class="note" style="margin-top:8px">🧠 코치 추천: ${changes.length ? changes.join(' · ') : '지금 전술 그대로 가도 좋습니다.'}<br><span class="small muted">${esc(rt.pace.why)}${rt.gain > 0.05 ? ` 추천대로면 100포제션당 약 ${rt.gain.toFixed(1)}점 이득.` : ''}</span>
+      <div class="note" style="margin-top:8px"><b>코치 추천</b> ${changes.length ? changes.join(' · ') : '지금 전술 그대로 가도 좋습니다.'}<br><span class="small muted">${esc(rt.pace.why)}${rt.gain > 0.05 ? ` 추천대로면 100포제션당 약 ${rt.gain.toFixed(1)}점 이득.` : ''}</span>
       ${changes.length ? `<div style="margin-top:6px"><button class="btn sm pri" data-act="mgrApplyVs" data-opp="${oppTid}">이 상대에 맞춰 전술 적용</button></div>` : ''}</div>`;
   };
   A.mgrApplyVs = el => {

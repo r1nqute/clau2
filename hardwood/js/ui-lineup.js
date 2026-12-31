@@ -1,7 +1,7 @@
 // 주전 라인업 카드, 주전 지정·포지션 변경, 포지션 변경 제안 처리
 (function () {
   const HM = globalThis.HM;
-  const U = HM.U, L = HM.L, R = HM.Ratings, App = HM.App, Lu = HM.Lineup;
+  const U = HM.U, L = HM.L, R = HM.Ratings, App = HM.App, Lu = HM.Lineup, I = HM.Icon;
   const esc = U.esc;
   const A = App.acts;
   const G_ = () => App.G;
@@ -31,11 +31,11 @@
     const warn = !lu.fixed ? '' : POS.map((pos, i) => {
       const id = lu.slots[i]; if (id == null) return '';
       const p = G.players[id]; const sc = fits[id].score[pos];
-      return sc < 60 && !injured(p) ? `<li>${esc(p.name)}(${p.pos})는 ${pos} 자리가 낯섭니다(적합 ${sc}). 상대 ${pos}를 막게 됩니다.</li>` : '';
+      return sc < 60 && !injured(p) ? `<li>${esc(p.name)}(${p.pos}): ${pos} 자리가 낯섭니다(적합 ${sc}).</li>` : '';
     }).join('');
-    return `<div class="card" style="margin-top:14px" id="luCard"><h2>주전 라인업 <span class="r">${lu.fixed ? '<span class="pill good">직접 지정</span>' : '<span class="pill">코치 선택</span>'} <button class="btn sm" data-act="luReset" ${lu.fixed ? '' : 'disabled'}>코치 추천으로</button></span></h2>
-      <p class="small muted">자리마다 선발을 고르세요. 다른 자리에 있던 선수를 고르면 두 자리를 맞바꿉니다. 선수는 고른 자리에서 상대 같은 자리 선수와 매치업합니다. 출전 시간은 아래 로테이션 설정을 따르고, 부상이거나 비운 자리는 경기 날 코치가 채웁니다.</p>
+    return `<div class="card" id="luCard"><h2>${I('users')}주전 라인업 <span class="r">${lu.fixed ? '<span class="pill good">직접 지정</span>' : '<span class="pill">코치 선택</span>'} <button class="btn sm" data-act="luReset" ${lu.fixed ? '' : 'disabled'}>코치 추천으로</button></span></h2>
       <div class="lu-grid"><div class="lu-slots">${rows}</div>${App.courtHtml('lu-viz')}</div>
+      <p class="small muted" style="margin:10px 0 0">자리마다 선발을 고르세요. 다른 자리에 있던 선수를 고르면 두 자리를 맞바꿉니다. 고른 자리에서 상대 같은 자리 선수와 맞붙습니다. 출전 시간은 <a class="lnk" href="#/tactics/rotation">로테이션</a>을 따르고, 다쳤거나 비운 자리는 경기 날 코치가 채웁니다.</p>
       ${warn ? `<ul class="small" style="margin:10px 0 0;color:var(--warn)">${warn}</ul>` : ''}</div>`;
   };
   App.afters.tactics = () => App.lineupAfter();
@@ -63,10 +63,10 @@
   App.starterSlot = pid => { const G = G_(); const p = G.players[pid]; if (!p || p.tid !== G.userTid) return -1; return Lu.lineup(G).slots.indexOf(pid); };
   App.lineupActs = p => {
     const i = App.starterSlot(p.pid);
-    return [i >= 0 ? `<button class="btn" data-act="luBench" data-pid="${p.pid}">벤치로 내리기(${POS[i]})</button>` : `<button class="btn" data-act="luStart" data-pid="${p.pid}">⭐ 주전으로 기용</button>`,
-      `<button class="btn" data-act="posModal" data-pid="${p.pid}">🔀 포지션 변경</button>`];
+    return [i >= 0 ? `<button class="btn" data-act="luBench" data-pid="${p.pid}">벤치로 내리기(${POS[i]})</button>` : `<button class="btn" data-act="luStart" data-pid="${p.pid}">${I('star')}주전으로 기용</button>`,
+      `<button class="btn" data-act="posModal" data-pid="${p.pid}">${I('swap')}포지션 변경</button>`];
   };
-  App.starterPill = p => { const i = App.starterSlot(p.pid); return i >= 0 ? `<span class="pill good" title="주전 라인업">⭐ 주전 · ${POS[i]} 자리</span>` : ''; };
+  App.starterPill = p => { const i = App.starterSlot(p.pid); return i >= 0 ? `<span class="pill good" title="주전 라인업">주전 · ${POS[i]} 자리</span>` : ''; };
   // 포지션 그림: 하프코트 위 다섯 자리, 적합도에 따라 색(흰 테두리 = 지금 포지션)
   const SPOT = { PG: [100, 150], SG: [170, 108], SF: [30, 108], PF: [136, 60], C: [68, 42] };
   const mapCol = s => s >= 85 ? '#2fbf71' : s >= 70 ? '#9ccc4a' : s >= 55 ? '#e0a92e' : '#d9534f';
@@ -93,11 +93,11 @@
       const cur = lu.slots[i] != null ? G.players[lu.slots[i]] : null;
       return `<button class="hl-item" style="grid-template-columns:auto 1fr auto" data-act="luStartAt" data-pid="${p.pid}" data-i="${i}"><b>${pos}</b><span>${cur ? `${esc(cur.name)} <span class="small muted">(${cur.pos} · 능력 ${Math.round(cur.ovr)}) 대신</span>` : '<span class="muted">빈 자리</span>'}</span><span class="pill ${fitCls(f.score[pos])}">적합 ${f.score[pos]}</span></button>`;
     }).join('');
-    App.modal(`${p.name} 주전 기용`, `<p class="small muted">어느 자리에 세울까요? 적합도는 ${esc(p.name)}이(가) 그 자리에 얼마나 맞는지입니다.</p><div class="hl-list" style="max-height:none">${btns}</div>`, '<button class="btn" data-act="closeModal">취소</button>');
+    App.modal(`${p.name} 주전 기용`, `<p class="small muted">어느 자리에 세울까요? 적합도는 ${esc(p.name)} 선수가 그 자리에 얼마나 맞는지입니다.</p><div class="hl-list" style="max-height:none">${btns}</div>`, '<button class="btn" data-act="closeModal">취소</button>');
   };
   A.luStartAt = el => {
     const G = G_(); Lu.setSlot(G, +el.dataset.i, +el.dataset.pid);
-    App.closeModal(); App.toast(`${G.players[+el.dataset.pid].name}을(를) ${POS[+el.dataset.i]} 자리 주전으로 세웠습니다`); App.rerender();
+    App.closeModal(); App.toast(`${G.players[+el.dataset.pid].name}: ${POS[+el.dataset.i]} 자리 주전으로 세웠습니다`); App.rerender();
   };
   A.posModal = el => {
     const G = G_(); const p = G.players[+el.dataset.pid]; const f = Lu.fit(G, p);

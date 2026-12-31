@@ -100,16 +100,16 @@
   // 슬롯 고르기 창(파일 가져오기 등): 고른 번호 또는 null
   App.pickSlot = (title, note) => new Promise(async res => {
     const s = await slots(false);
-    App._pickRes = res;
     App.modal(title, `${note ? `<p class="small muted">${note}</p>` : ''}<div class="slot-list">${Array.from({ length: N }, (_, i) => i + 1).map(n => `<button class="slot-row slot-pick" data-act="pickSlotGo" data-n="${n}"><span class="slot-no">${n}</span>${s.by[n] ? info(s.by[n]) + '<span class="pill warn">덮어씀</span>' : '<div class="muted" style="flex:1">비어 있음</div>'}</button>`).join('')}</div>`,
-      '<button class="btn" data-act="pickSlotCancel">취소</button>');
+      '<button class="btn" data-act="closeModal">취소</button>');
+    App._pickRes = res; // 창을 답 없이 닫으면 App.closeModal이 null로 알려 준다
   });
   A.pickSlotGo = async el => {
-    const n = +el.dataset.n; const s = App._slots;
-    if (s && s.by[n]) { App.closeModal(); const ok = await App.confirm('슬롯 덮어쓰기', `슬롯 ${n}의 저장(${esc(s.by[n].name)})을 덮어쓸까요?`, '덮어쓰기'); const r = App._pickRes; App._pickRes = null; if (r) r(ok ? n : null); return; }
-    App.closeModal(); const r = App._pickRes; App._pickRes = null; if (r) r(n);
+    const n = +el.dataset.n, s = App._slots, r = App._pickRes;
+    App._pickRes = null; App.closeModal();
+    if (s && s.by[n] && !await App.confirm('슬롯 덮어쓰기', `슬롯 ${n}의 저장(${esc(s.by[n].name)})을 덮어쓸까요?`, '덮어쓰기')) return r && r(null);
+    if (r) r(n);
   };
-  A.pickSlotCancel = () => { App.closeModal(); const r = App._pickRes; App._pickRes = null; if (r) r(null); };
 
   // ---------- 설정: 슬롯 관리 ----------
   App.saveCardHtml = () => `<div class="card span2" id="saveCard"><h2>저장 슬롯 <span class="r"><button class="btn pri sm" data-act="saveNow">지금 저장</button> <button class="btn sm" data-act="exportSave">파일로 내보내기</button> <button class="btn sm" data-act="toTitle">타이틀로</button></span></h2>

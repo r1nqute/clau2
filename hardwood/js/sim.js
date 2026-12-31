@@ -608,7 +608,7 @@
     checkInjuries() {
       for (const t of this.T) {
         let hurt = false;
-        for (const r of t.court) if (!r.out && Math.random() < 0.00023) {
+        for (const r of t.court) if (!r.out && Math.random() < 0.00023 * (r.p.injK || 1)) {
           r.out = true; r.hurt = true; hurt = true;
           this.injuries.push(r.p.pid);
           this.say(t.side, `${r.nm} 부상으로 코트를 떠납니다`, 'bad');
