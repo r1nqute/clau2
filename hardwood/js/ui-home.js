@@ -1,4 +1,4 @@
-// 홈 대시보드 · 리그 소식 · 받은 편지함
+// 홈 대시보드 · 단신 · 받은 편지함
 (function () {
   const HM = globalThis.HM;
   const U = HM.U, L = HM.L, P = HM.P, F = HM.Fin, Season = HM.Season, AI = HM.AI, R = HM.Ratings, App = HM.App, I = HM.Icon, Dyn = HM.Dyn, Ev = HM.Events, Ch = HM.Charts;
@@ -114,15 +114,15 @@
       ${App.panel('할 일', todo.length ? `<div class="todo">${todo.slice(0, 7).map(x => `<a href="#/${x.href}" class="${x.lv}">${I(x.ic)}<span>${esc(x.txt)}</span>${I('right', 'sm')}</a>`).join('')}</div>` : App.empty('급한 일이 없습니다', '계속을 눌러 시간을 진행하세요'), { cls: 'm-todo', ic: 'check', r: `목표: ${esc((G.board.exp?.txt || '-').split(' — ')[0])}` })}
       ${App.panel('받은 편지함', G.inbox.slice(0, 7).map(m => msgRow(m, false)).join('') || App.empty('편지가 없습니다'), { cls: 'm-mail flush', ic: 'mail', r: App.more('inbox') })}
       ${G.phase === 'preseason' ? App.panel('시즌 주요 일정', steps(), { cls: 'm-week', ic: 'calendar', r: App.more('schedule/calendar', '달력') }) : App.panel('이번 주', weekStrip(), { cls: 'm-week', ic: 'calendar', r: App.more('schedule/calendar', '달력') })}
+      ${App.newsHome()}
       ${App.panel(`${App.confName(t.conf)} 순위`, table, { cls: 'm-table', r: App.more('standings', '전체') })}
       ${leaders()}
       ${App.panel('최근 경기 점수 차', chart, { cls: 'm-flow', r: App.more('data/trend', '시즌 흐름') })}
       ${App.panel('부상 선수', inj.length ? `<table class="t"><tbody>${inj.slice(0, 6).map(p => `<tr data-pid="${p.pid}"><td>${App.plink(p)}</td><td class="small muted">${esc(p.injury.type)}</td><td class="r"><b class="num">${p.injury.days}일</b></td></tr>`).join('')}</tbody></table>` : App.empty('모두 건강합니다'), { r: App.more('medical', '의무실') })}
-      ${App.panel('리그 소식', newsList(G.news.slice(0, 8)), { cls: 'm-news', ic: 'news', r: App.more('news') })}
     </div>`;
   };
 
-  // ---------- 리그 소식 ----------
+  // ---------- 단신(한 줄 소식) ----------
   const NEWS_T = [['all', '전체'], ['trade', '트레이드'], ['fa', '계약'], ['injury', '부상'], ['perf', '기록'], ['award', '시상'], ['draft', '드래프트'], ['season', '리그']];
   const nIcon = t => ({ trade: 'swap', fa: 'pen', injury: 'medic', perf: 'bolt', award: 'medal', draft: 'cap', champ: 'trophy', retire: 'history', team: 'flag', season: 'ball' }[t] || 'news');
   // 소식 글 속 선수 이름에 링크를 단다(이름이 뚜렷이 맞을 때만)
@@ -130,7 +130,7 @@
   function linkNames(txt) {
     const G = G_();
     if (!nameIdx || nameIdx.G !== G || nameIdx.n !== Object.keys(G.players).length) { const m = new Map(); for (const p of Object.values(G.players)) if (!m.has(p.name) || p.tid >= 0) m.set(p.name, p); nameIdx = { G, n: Object.keys(G.players).length, m }; }
-    return esc(txt).replace(/[A-ZÀ-Ž][\p{L}.'’&;#0-9-]*(?: [A-ZÀ-Žd][\p{L}.'’&;#0-9-]*){1,3}/gu, s => {
+    return esc(txt).replace(/[A-ZÀ-Ž][A-Za-zÀ-ɏḀ-ỿ.'’&;#0-9-]*(?: [A-ZÀ-Žd][A-Za-zÀ-ɏḀ-ỿ.'’&;#0-9-]*){1,3}/gu, s => { // 이름 바로 뒤에 붙은 한글 조사는 이름이 아니다
       const w = s.split(' '), un = x => x.replace(/&#39;/g, "'").replace(/&amp;/g, '&');
       for (let n = w.length; n >= 2; n--) for (let i = 0; i + n <= w.length; i++) { const part = w.slice(i, i + n).join(' '), p = nameIdx.m.get(un(part)); if (p) return s.replace(part, App.plink(p)); }
       return s;
@@ -139,12 +139,12 @@
   App.linkNames = linkNames;
   const newsList = list => list.length ? `<div class="news">${list.map(n => `<div>${I(nIcon(n.type))}<span class="faint small num">${U.fmtDateShort(n.date)}</span><span>${linkNames(App.plainTitle(n.text))}</span></div>`).join('')}</div>` : App.empty('소식이 없습니다');
   App.newsList = newsList;
-  S.news = () => {
+  App.newsBrief = () => {
     const G = G_(), f = App.ui.tabs.news || 'all', t = G.teams[G.userTid], mine = App.ui.tabs.newsMine === '1';
     const hit = n => (f === 'all' || n.type === f || (f === 'season' && ['season', 'team', 'champ', 'retire'].includes(n.type))) && (!mine || n.text.includes(t.ko) || n.text.includes(`${t.abbr} 받음`) || L.roster(G, t.tid).some(p => n.text.includes(p.name)));
     const list = G.news.filter(hit), by = [];
     for (const n of list.slice(0, 200)) { if (!by.length || by[by.length - 1][0] !== n.date) by.push([n.date, []]); by[by.length - 1][1].push(n); }
-    App.head({ sub: `최근 소식 ${G.news.length}건` });
+    App.head({ title: '단신', sub: `한 줄 소식 ${G.news.length}건` });
     return `<div class="fbar">${App.seg('news', NEWS_T, f)}${App.seg('newsMine', [['0', '리그 전체'], ['1', '우리 팀']], mine ? '1' : '0')}</div>
       ${by.length ? `<section class="card"><h2>${I('news')}${f === 'all' ? '모든 소식' : NEWS_T.find(x => x[0] === f)[1]}</h2>${by.map(([d, ns]) => `<h3 class="dayh">${U.fmtDate(d)}</h3>${newsList(ns)}`).join('')}</section>` : `<section class="card">${App.empty('맞는 소식이 없습니다')}</section>`}`;
   };

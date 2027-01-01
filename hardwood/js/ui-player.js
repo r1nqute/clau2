@@ -89,6 +89,7 @@
         </div>
       </div><div class="stack">
         ${App.panel('능력 분포', radar)}
+        ${App.newsFor({ pid: p.pid })}
         ${p.contract && !p.contract.tw && p.contract.exp >= cy ? App.panel('계약', `${App.contractYears(p)}<div class="kv small" style="margin-top:8px"><span>남은 총액</span><span><b>${U.money(F.totalOf(p.contract, cy))}</b></span>${App.contractKind(p) ? `<span>종류</span><span>${App.contractKind(p)}</span>` : ''}<span>시장 가치</span><span>${U.money(F.marketValue(p, cy, P.age(p, cy)))}</span></div>`, { ic: 'pen', r: p.tid >= 0 ? `<a class="lnk" href="#/${own ? 'finance' : `team/${p.tid}/finance`}">구단 재정 ›</a>` : '' }) : ''}
         ${p.tid !== -3 ? `<section class="card">${App.posFitHtml(p)}${own ? `<div class="row" style="justify-content:center;margin-top:8px">${App.lineupActs(p).join('')}</div>` : ''}</section>` : ''}
       </div></div>`;
@@ -207,7 +208,7 @@
     const ys = Object.keys(ev).map(Number).sort((a, b) => b - a);
     return `<div class="cols"><div class="stack">${App.panel('발자취', ys.length ? `<div class="tl">${ys.map(y => `<div class="tly"><b>${U.seasonLabel(y)}</b><span class="faint small">${P.age(p, y)}세</span><div>${ev[y].map(([ic, t, c]) => `<div class="tle ${c}">${I(ic, 'sm')}<span>${t}</span></div>`).join('')}</div></div>`).join('')}</div>` : App.empty('아직 기록된 발자취가 없습니다'), { ic: 'history' })}</div>
       <div class="stack">${App.panel('수상', aw.length ? `<div class="row" style="gap:5px">${App.awardPills(aw)}</div>` : '<p class="muted small" style="margin:0">아직 받은 상이 없습니다.</p>', { ic: 'medal' })}
-      ${App.panel('이 선수 소식', nws.length ? `<div class="news">${nws.map(n => `<div>${I('news', 'sm')}<span class="muted small num">${U.fmtDateShort(n.date)}</span><span>${esc(n.text)}</span></div>`).join('')}</div>` : '<p class="muted small" style="margin:0">최근 소식이 없습니다.</p>', { ic: 'news' })}</div></div>`;
+      ${App.newsFor({ pid: p.pid }, 4, '이 선수가 나온 기사')}${App.panel('이 선수 소식', nws.length ? `<div class="news">${nws.map(n => `<div>${I('news', 'sm')}<span class="muted small num">${U.fmtDateShort(n.date)}</span><span>${esc(n.text)}</span></div>`).join('')}</div>` : '<p class="muted small" style="margin:0">최근 소식이 없습니다.</p>', { ic: 'news' })}</div></div>`;
   }
 
   // ---------- 선수 비교(셋까지) ----------

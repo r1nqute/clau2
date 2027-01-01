@@ -35,6 +35,7 @@
     App.head({ title: '화면과 게임' });
     const opt = (name, v, cur, l, desc, chg) => `<label class="opt"><input type="radio" name="${name}" value="${v}" ${cur === v ? 'checked' : ''} data-change="${chg}"><span><b>${l}</b>${desc ? `<span class="small muted">${desc}</span>` : ''}</span></label>`;
     return `<div class="cols"><div class="stack">${App.rankOn() ? App.panel('감독 채팅', App.chatSetHtml(), { ic: 'chat' }) : ''}
+      ${App.panel('뉴스', App.newsSetHtml(), { ic: 'news' })}
       ${App.panel('화면 테마', `<div class="grid g3">${opt('theme', 'dark', th, `${I('moon', 'sm')} 어둡게`, '', 'theme')}${opt('theme', 'light', th, `${I('sun', 'sm')} 밝게`, '', 'theme')}${opt('theme', 'system', th, '기기 설정 따르기', '', 'theme')}</div>`, { ic: 'sun', r: '위쪽 막대의 단추로도 바꿀 수 있습니다' })}
       ${App.panel('선수 성장 방식', `<div class="grid g2">${opt('progMode', 'real', G.settings.prog, '실제 커리어 따라가기', '실제 기록이 있는 선수는 그 길을 따르고, 기록이 끝나면 잠재력에 따라 자랍니다', 'progMode')}${opt('progMode', 'random', G.settings.prog, '무작위 성장', '모든 선수가 잠재력과 나이, 출전 시간에 따라 매번 다르게 자랍니다', 'progMode')}</div><p class="small muted" style="margin:8px 0 0">바꾸면 다음 시즌부터 적용됩니다.</p>`, { ic: 'chart' })}</div>
       <div class="stack">

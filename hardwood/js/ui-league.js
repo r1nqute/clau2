@@ -156,7 +156,7 @@
       <div class="stack">${gm.res.teams[0].q ? App.panel('쿼터별 점수', App.quarterTable(gm), { ic: 'clock' }) : ''}${App.panel('최고 활약', App.gameStars(gm, 8), { ic: 'star', cls: 'tight', r: '평점 순' })}
       ${gm.res.injuries && gm.res.injuries.length ? App.panel('부상', `<ul class="small" style="margin:0;padding-left:18px">${gm.res.injuries.map(x => { const p = G.players[x.pid]; return `<li>${p ? App.plink(p) : ''} ${esc(x.type || '')}${x.days ? ` · 약 ${x.days}일` : ''}</li>`; }).join('')}</ul>`, { ic: 'medic' }) : ''}
       ${day.length ? App.panel('같은 날 다른 경기', `<div class="gcs one">${day.map(gcard).join('')}</div>`, { ic: 'calendar', r: App.more('schedule/league/' + gm.date, '모두 보기') }) : ''}</div></div>`;
-    return `${head}<div class="fbar" style="margin-top:10px">${App.seg('game', tabs, cur)}${gm.lite ? '<span class="small muted">다른 팀 경기는 선수 기록만 보관합니다.</span>' : ''}</div>${cur === 'box' ? `<div class="stack">${App.boxTables(gm)}</div>` : cur === 'court' ? App.boxCourtHtml(gm) : sum()}`;
+    return `${head}${App.newsGame(+gid)}<div class="fbar" style="margin-top:10px">${App.seg('game', tabs, cur)}${gm.lite ? '<span class="small muted">다른 팀 경기는 선수 기록만 보관합니다.</span>' : ''}</div>${cur === 'box' ? `<div class="stack">${App.boxTables(gm)}</div>` : cur === 'court' ? App.boxCourtHtml(gm) : sum()}`;
   };
   App.afters.game = gid => { const gm = G_().games[+gid]; if (gm) App.boxCourtAfter(gm); };
 

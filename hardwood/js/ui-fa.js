@@ -74,6 +74,7 @@
       p.annoy = 0;
       const txt = App.dealTxt(p.contract, cy), o = F.optAt(p.contract, p.contract.exp);
       Season.news(G, `${n.own ? '재계약' : 'FA'}: ${p.name} → ${G.teams[G.userTid].ko} (${txt})`, { type: 'fa' });
+      Season.tell(G, 'sign', { t: G.teams[G.userTid], p, amt: n.amt, stay: n.own });
       App.closeModal();
       App.modal('계약 합의', `<p><b>${esc(p.name)}</b> 선수가 <b>${txt}</b> 계약에 합의했습니다.</p>${App.contractYears(p)}<p class="small muted" style="margin-bottom:0">${U.seasonLabel(p.contract.exp)} 시즌까지 우리 팀에서 뜁니다${o ? `(마지막 해는 ${o === 'P' ? '선수' : '구단'} 옵션)` : ''}. 남은 연봉 예산은 ${U.money(Math.max(0, F.budget(G).pay - AI.payroll(G, G.userTid)))}입니다.</p>`, `<a class="btn" href="#/player/${p.pid}">선수 정보</a><button class="btn pri" data-act="closeModal">확인</button>`);
       App.autosave(); App.rerender();

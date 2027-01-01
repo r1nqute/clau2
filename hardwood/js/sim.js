@@ -185,7 +185,9 @@
     return clamp((b / (w1 || 1) - a / (w0 || 1)) * 0.55, -1.6, 1.6) + clamp(x, -1.2, 1.2) - 0.1;
   }
 
+  const FIRST = { 'Yao Ming': 'Yao', 'Yi Jianlian': 'Yi', 'Wang Zhizhi': 'Wang', 'Sun Yue': 'Sun', 'Zhou Qi': 'Zhou', 'Yang Hansen': 'Yang', 'Ha Seung-Jin': 'Ha' }; // 성을 앞에 쓰는 이름
   function shortName(name) {
+    if (FIRST[name]) return FIRST[name];
     const parts = String(name).split(' ');
     if (parts.length <= 1) return name;
     const last = parts[parts.length - 1];

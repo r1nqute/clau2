@@ -12,7 +12,8 @@
       { ic: 'chat', t: '감독 채팅', subs: [['chat', '감독 채팅']], badge: 'chat' },
     ], 1],
     ['팀', [
-      { ic: 'home', t: '홈', subs: [['home', '대시보드'], ['news', '리그 소식']] },
+      { ic: 'home', t: '홈', subs: [['home', '홈']] },
+      { ic: 'news', t: '뉴스', subs: [['news', '핫뉴스'], ['news/all', '전체 기사'], ['news/team', '우리 팀'], ['news/brief', '단신']], badge: 'news' },
       { ic: 'mail', t: '받은 편지함', subs: [['inbox', '받은 편지함']], badge: 'inbox' },
       { ic: 'users', t: '선수단', subs: [['squad', '선수단'], ['depth', '뎁스 차트'], ['dynamics', '팀 분위기'], ['medical', '의무실'], ['growth', '성장 현황']] },
       { ic: 'board', t: '전술', subs: [['tactics', '전술판'], ['tactics/rotation', '로테이션'], ['tactics/orders', '개인 지시'], ['tactics/opponent', '상대 분석']] },
@@ -52,6 +53,7 @@
   function badgeOf(k) {
     const G = App.G;
     if (k === 'chat') return App.chatBadge();
+    if (k === 'news') { const n = HM.Press.fresh(G); return n ? `<span class="badge ok">${n > 99 ? '99+' : n}</span>` : ''; }
     if (k === 'inbox') { const n = G.inbox.filter(m => !m.read).length; return n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''; }
     if (k === 'draft') return G.phase === 'draft' ? '<span class="badge">지금</span>' : '';
     if (k === 'finance') return G.phase === 'resign' ? '<span class="badge">재계약</span>' : '';

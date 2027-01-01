@@ -63,7 +63,7 @@
   // f: 보낸 이(0 나, -1 알림)
   function post(G, m, text, o = {}) {
     if (!text) return null; const R = store(G); if (!R.set.talk && m && m !== R.me && !o.force) return null;
-    const x = { i: seq(R), d: G.date, h: clock(G), f: m ? m.id : -1, x: text }; if (o.to) x.to = o.to; // to: 이 감독의 쪽지로 가는 길을 붙인다
+    const x = { i: seq(R), d: G.date, h: clock(G), f: m ? m.id : -1, x: text }; if (o.to) x.to = o.to; if (o.n) x.n = o.n; // to: 이 감독의 쪽지로 가는 길을 붙인다 · n: 기사 [번호, 제목]
     R.chat.push(x); if (R.chat.length > ROOM) R.chat.splice(0, R.chat.length - ROOM);
     if (!o.live) R.cn = (R.cn || 0) + 1; // 화면을 보는 동안 오가는 잡담은 하루 몫에 넣지 않는다
     if (m !== R.me && !o.quiet) R.un.room = Math.min(99, (R.un.room || 0) + 1);
@@ -278,6 +278,15 @@
     if (m.lv === 3 && (R.me.tac || []).length >= 4 && tacTxt(Rank.spied(G)) !== '균형 잡힌 농구' && coin(0.4)) dm(G, m, line('spy', m, ctx(G, m, { tac: tacTxt(Rank.spied(G)) })));
     else if (coin(rv ? 0.75 : 0.13)) { const w = weakOf(G); dm(G, m, line('pre', m, ctx(G, m, { weak: w ? w.label : '리바운드', k: Math.round(U.clamp(0.5 + (Rank.memoPower(G, op) - Rank.memoPower(G, G.userTid)) * 0.03, 0.2, 0.9) * 100) }))); }
   }
+  // 기사에 대한 감독들의 반응. 내가 올린 기사(share)와 누군가 퍼 온 큰 기사(press)에 쓴다
+  const NKIND = /^(g-(pts|quad|mile|sW|sX|come|tpm|reb|ast|rook|upset|blow)|mvp|cup|asg|retire|rumor|expand|lottery|benchDn|benchUp|dlWrap|power)$/;
+  const mood = (G, a, m) => { const own = a.t.includes(tidOf(G, m.id)); return own && ['lose', 'inj', 'crisis'].includes(a.e) ? pick(['cheer', 'ag']) : own && a.e !== 'rumor' ? pick(['thx', 'lol']) : pick(HM.Press.REACT[a.e] || ['ag', 'wow']); };
+  function share(G, a) { const out = [], n = U.randInt(2, 3); while (out.length < n) { const m = some(G, out.map(x => x[0])); if (!m) break; out.push(L1(G, m, mood(G, a, m))); } return out; }
+  function press(G, a) {
+    const R = store(G); if (!NKIND.test(a.k) || a.w < 66 || !room(G) || R.nwD && U.dayDiff(R.nwD, G.date) < 3 || !coin([0, 0.35, 0.6, 0.9][R.set.talk])) return;
+    const m = some(G); if (!m) return; R.nwD = G.date; post(G, m, line('news', m, ctx(G, m, {})), { n: [a.i, a.h] });
+    for (let i = 0, not = [m]; i < 2; i++) { const x = some(G, not); if (!x || i && coin(0.45)) break; not.push(x); say(G, x, mood(G, a, x)); }
+  }
   function weakOf(G) { try { const d = Adv.diagnose(G, G.userTid); return d.weak[0] || d.items.slice().sort((a, b) => b.rank - a.rank)[0]; } catch (e) { return null; } }
   // 나에게 온 트레이드 제안을 쪽지로도 알린다
   function offer(G, o, mid) { const m = G.rank.mgrs[o.a], p = starOf(G, o.bp); if (m) dm(G, m, line('offer', m, ctx(G, m, { p: p ? sn(p) : '지명권' })), { o, mid }); }
@@ -379,5 +388,5 @@
     if (coin(0.85)) add(a, 'rOdd'); if (b && coin(0.25)) add(b, pick(['ag', 'lol'])); return out;
   }
 
-  HM.Talk = { persona, full, byId, tidOf, online, nick2, TEAM: TAGS, TONE, MIX, line, ctx, post, dm, unread, chatter, TOPIC, rivals, isRv, hello, game, trade, tradeMe, sign, hurt, drafted, draftDay, playoffs, left, joined, levelUp, tidy, daily, offer, answered, reply, askFor, giveFor, roomReply, tacTxt, weakOf, store, findPlayer, skelKo, sounds, open, some, sn, factOf, flip };
+  HM.Talk = { persona, full, byId, tidOf, online, nick2, TEAM: TAGS, TONE, MIX, line, ctx, post, dm, unread, chatter, TOPIC, rivals, isRv, hello, game, trade, tradeMe, sign, hurt, drafted, draftDay, playoffs, left, joined, levelUp, tidy, daily, press, share, offer, answered, reply, askFor, giveFor, roomReply, tacTxt, weakOf, store, findPlayer, skelKo, sounds, open, some, sn, factOf, flip };
 })();

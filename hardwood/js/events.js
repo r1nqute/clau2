@@ -98,6 +98,7 @@
       }
       const mine = ['E', 'W'].some(k => c.ko.seeds[k].includes(G.userTid));
       S().news(G, `NBA컵 8강 확정: ${['E', 'W'].map(k => c.ko.seeds[k].map(t => G.teams[t].abbr).join('·')).join(' / ')}`, { type: 'cup' });
+      S().tell(G, 'cup8', c.ko);
       if (mine) S().msg(G, 'NBA컵 8강 진출!', `${U.josa(nm(G, G.userTid), '이/가')} NBA컵 조별 리그를 통과했습니다. 8강은 <b>${U.fmtDate(c.dates.qf)}</b>에 열립니다.<br><a class="lnk" href="#/standings/cup">NBA컵 대진 보기</a>`, { type: 'season' });
       return;
     }
@@ -131,6 +132,7 @@
       if (mvp) mvp.awards.push({ s: G.season, k: 'CUPMVP' });
       G.teams[W].hype = U.clamp(G.teams[W].hype + 0.04, 0.05, 0.98);
       S().news(G, `NBA컵 우승: ${nm(G, W)} (${h.cup.score} ${nm(G, Lz)}${mvp ? `, MVP ${mvp.name}` : ''})`, { type: 'champ' });
+      S().tell(G, 'cup', { w: W, l: Lz, score: h.cup.score, mvp, x: best });
       if (W === G.userTid) {
         G.board.conf = U.clamp(G.board.conf + 6, 0, 100);
         S().msg(G, 'NBA컵 우승!', `${U.josa(nm(G, W), '이/가')} ${U.josa(nm(G, Lz), '을/를')} ${h.cup.score}로 꺾고 <b>NBA컵</b>을 들어 올렸습니다.${mvp ? `<br>대회 MVP: <b>${mvp.name}</b>` : ''}<br>이사회 신뢰도가 올랐습니다.`, { type: 'champ' });
@@ -166,6 +168,7 @@
     S().msg(G, `${y} 올스타 명단 발표`, `${mine.length ? `우리 선수 <b>${mine.map(id => G.players[id].name).join(', ')}</b> 선수가 올스타에 뽑혔습니다!<br><br>` : ''}${line('E')}<br><br>${line('W')}`, { type: 'award', pids: mine });
     for (const id of mine) { const p = G.players[id]; p.morale = U.clamp((p.morale ?? 60) + 8, 0, 100); }
     S().news(G, `${y} 올스타 명단 발표`, { type: 'award' });
+    S().tell(G, 'allstar', out);
   }
   function playAllStar(G) {
     const y = G.season, h = G.history[y]; if (!h || !h.allStar || h.allStar.score) return;
@@ -193,6 +196,7 @@
     h.allStar.score = [res.teams[0].pts, res.teams[1].pts]; h.allStar.mvp = best.pid;
     mvp.awards.push({ s: y, k: 'ASMVP' });
     S().news(G, `올스타전: ${w ? '서부' : '동부'} ${Math.max(...h.allStar.score)}-${Math.min(...h.allStar.score)} 승리, MVP ${mvp.name}(${best.pts}점 ${best.orb + best.drb}리바운드 ${best.ast}어시스트)`, { type: 'award' });
+    S().tell(G, 'asg', { w, hi: Math.max(...h.allStar.score), lo: Math.min(...h.allStar.score), mvp, x: best });
   }
 
   // =====================================================================
@@ -229,6 +233,7 @@
       if (b) { b.p.awards.push({ s: y, k: 'POM', m }); lines.push(`${k} ${b.p.name}(${G.teams[b.p.tid].abbr}) ${U.fix(b.pts)}점 ${U.fix(b.reb)}리바운드 ${U.fix(b.ast)}어시스트`); }
     }
     S().news(G, `${m}월의 선수: ${lines.join(' / ')}`, { type: 'award' });
+    S().tell(G, 'month', { m, best, coach });
     const mine = ['E', 'W'].map(c => best[c]).filter(b => b && b.p.tid === G.userTid)[0];
     if (mine) { mine.p.morale = U.clamp((mine.p.morale ?? 60) + 6, 0, 100); S().msg(G, `${m}월의 선수: ${mine.p.name}`, `<b>${mine.p.name}</b> 선수가 ${G.teams[G.userTid].conf === 'E' ? '동부' : '서부'} 컨퍼런스 이달의 선수로 뽑혔습니다.<br>${m}월 성적: ${mine.n}경기 평균 ${U.fix(mine.pts)}점 ${U.fix(mine.reb)}리바운드 ${U.fix(mine.ast)}어시스트`, { type: 'award', pid: mine.p.pid }); }
     const uc = coach[G.teams[G.userTid].conf];
@@ -311,6 +316,7 @@
     const list = added.map(t => `<b>${t.ko}</b>: ${picked.filter(x => x.to === t.tid).map(x => `${x.p.name}(${G.teams[x.from].abbr})`).join(', ')}`).join('<br><br>');
     S().msg(G, `확장 드래프트 결과: ${added.map(t => t.ko).join(', ')}`, `${lost.length ? `우리 팀에서는 <b>${lost.map(p => p.name).join(', ')}</b> 선수가 떠났습니다.` : '우리 팀에서 떠난 선수는 없습니다.'}<br><br>${list}`, { type: 'draft' });
     S().news(G, `새 구단 창단: ${added.map(t => t.ko).join(', ')} — 확장 드래프트로 ${picked.length}명 지명`, { type: 'team' });
+    S().tell(G, 'expansion', added, picked.length);
     G.expProtect = null;
     return added;
   }

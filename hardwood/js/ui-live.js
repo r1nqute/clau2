@@ -106,7 +106,7 @@
     const inj = gm && gm.res.injuries ? gm.res.injuries.filter(x => G.players[x.pid] && G.players[x.pid].tid === my) : [];
     App.modal(win ? '승리' : '패배', `<div class="res ${win ? 'w' : 'l'}">
         ${board(g, `<b>${g.ot ? g.ot > 1 ? g.ot + '차 연장' : '연장' : '종료'}</b><span>${U.fmtDateShort(g.date)}</span>`)}
-        <div class="res-f">${facts.map(x => `<span>${x}</span>`).join('')}</div>${App.rankResult(g)}
+        <div class="res-f">${facts.map(x => `<span>${x}</span>`).join('')}</div>${App.rankResult(g)}${App.newsGame(g.gid, true)}
         ${gm ? `<div class="res-g"><div>${App.quarterTable(gm)}${App.flowChart(gm, 130)}<h3>활약</h3>${App.gameStars(gm, 5)}</div>
           <div><h3>팀 비교</h3><div class="mhead" style="margin-bottom:4px"><div class="mt l">${App.tchip(G.teams[g.a])}</div><div class="mv"></div><div class="mt r">${App.tchip(G.teams[g.h])}</div></div>${App.gameCompare(gm, true)}
           ${inj.length ? `<h3>부상</h3><div class="small">${inj.map(x => `${App.plink(G.players[x.pid])} <span class="badtx">${esc(x.type || '')}${x.days ? ` · 약 ${x.days}일` : ''}</span>`).join('<br>')}</div>` : ''}

@@ -99,7 +99,7 @@
   // 우리 구단이 낀 트레이드를 마무리한다
   function userTrade(G, o) { AI.execTrade(G, o); news(G, tradeText(G, o), { type: 'trade' }); tell(G, 'tradeMe', o); }
   // 감독 호칭: 이름을 정하지 않았으면 '감독님'
-  const coachName = G => { const n = (G.manager && G.manager.name || '').trim(); return !n || n === '감독' ? '감독님' : `${n} 감독님`; };
+  const coachName = G => { const n = (G.manager && G.manager.name || '').trim(); return !n || n === '감독' ? '감독님' : /감독님?$/.test(n) ? n.replace(/님?$/, '님') : `${n} 감독님`; }; // 이름이 '…감독'으로 끝나면 겹쳐 부르지 않는다
   const T = (G, tid) => G.teams[tid];
   const nm = (G, tid) => G.teams[tid].ko;
 
@@ -738,6 +738,7 @@
     const line = (label, c) => c ? `<li>${label}: <b>${c.p.name}</b> (${nm(G, c.tid)}) — ${U.fix(c.pg('pts'))}점 ${U.fix(c.pg('orb') + c.pg('drb'))}리바운드 ${U.fix(c.pg('ast'))}어시스트</li>` : '';
     msg(G, `${U.seasonLabel(y)} 정규시즌 시상`, `<ul>${line('MVP', aw.mvp)}${line('올해의 수비수', aw.dpoy)}${line('신인왕', aw.roy)}${line('식스맨', aw.smoy)}${line('기량발전상', aw.mip)}${coy ? `<li>올해의 감독: <b>${coy.tid === G.userTid ? U.esc(coachName(G)) : nm(G, coy.tid) + ' 감독'}</b> (${coy.w}승 ${coy.l}패)</li>` : ''}</ul>`, { type: 'award' });
     if (aw.mvp) news(G, `MVP: ${aw.mvp.p.name}(${nm(G, aw.mvp.tid)})`, { type: 'award' });
+    tell(G, 'awards', aw, teams, coy ? coy.tid : null);
   }
 
   function coachRace(G) {
@@ -840,6 +841,7 @@
     }
     const userSlots = G.picks.filter(k => k.season === y && k.tid === G.userTid).sort((a, b) => a.round - b.round || a.slot - b.slot);
     news(G, `${y} 드래프트 로터리: 1순위 ${nm(G, full[0])}`, { type: 'draft' });
+    tell(G, 'lottery');
     msg(G, `${y} 드래프트 로터리 결과`, `방식: ${info}<br>1순위 지명권: <b>${nm(G, full[0])}</b><br>2순위: ${nm(G, full[1])}<br>3순위: ${nm(G, full[2])}` +
       (userSlots.length ? `<br><br>우리 구단 지명권: ${userSlots.map(k => `${k.round}라운드 ${k.slot}순위${k.orig !== G.userTid ? `(${nm(G, k.orig)} 원 지명권)` : ''}`).join(', ')}` : '<br><br>우리 구단은 올해 지명권이 없습니다.'), { type: 'draft' });
   }
@@ -1012,7 +1014,9 @@
       if (F.optAt(p.contract, y + 1) === 'T') AI.takeOption(p, y + 1); // 정하지 않은 구단 옵션은 행사한 것으로
       if (p.contract && p.contract.exp <= y) { p.lastTid = G.userTid; p.tid = -1; p.contract = null; }
     }
+    const keep = Object.values(G.players).filter(p => p.tid >= 0 && p.tid !== G.userTid && p.ovr >= 84 && p.contract && p.contract.exp <= y);
     const left = AI.aiResign(G);
+    for (const p of keep) if (p.tid >= 0 && p.contract && p.contract.exp > y) tell(G, 'sign', { t: G.teams[p.tid], p, amt: p.contract.amt, stay: true });
     for (const t of G.teams) if (t.tid !== G.userTid) AI.trimRoster(G, t.tid, 15);
     const big = left.filter(p => p.ovr >= 82).slice(0, 8);
     if (big.length) news(G, `FA 시장 주요 선수: ${big.map(p => p.name).join(', ')}`, { type: 'fa' });
@@ -1127,6 +1131,7 @@
       if (!p.injury || !(p.injury.days > 0)) continue;
       p.injury.days -= n;
       if (p.injury.days > 0) continue;
+      if (!off && p.tid >= 0) tell(G, 'back', p);
       if (p.tid === G.userTid) msg(G, `복귀: ${p.name}`, `${p.name} 선수가 ${p.injury.type}에서 회복해 ${off ? '정상 훈련을 시작했습니다' : '출전할 수 있습니다'}.`, { type: 'injury', pid: p.pid });
       p.injury = null;
     }
@@ -1225,6 +1230,7 @@
 
   // 시작 직후 초기 메시지
   function welcome(G) {
+    if (HM.Press && !G.press) HM.Press.opening(G); // 첫 시즌 전망 기사
     const t = T(G, G.userTid);
     const ps = L.roster(G, G.userTid).sort((a, b) => b.ovr - a.ovr);
     const prev = t.prevReal ? `지난 시즌 실제 성적은 ${t.prevReal[0]}승 ${t.prevReal[1]}패였습니다.` : '';
@@ -1242,7 +1248,7 @@
       if (G.phase === 'regular' && c.asSel <= G.date && G.date < U.addDays(d, -2)) c.asSel = U.addDays(G.date, 1);
     }
     for (const h of Object.values((G && G.history) || {})) if (h && h.awards && !h.awards.allDef) h.awards.allDef = [];
-    if (G) { G.news = G.news || []; if (G.mode === 'rank' && !(G.rank && G.rank.mgrs && G.rank.me)) { delete G.mode; delete G.rank; } }
+    if (G) { G.news = G.news || []; if (HM.Press) HM.Press.box(G); if (G.mode === 'rank' && !(G.rank && G.rank.mgrs && G.rank.me)) { delete G.mode; delete G.rank; } }
     return G;
   }
 

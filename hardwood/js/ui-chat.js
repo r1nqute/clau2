@@ -27,13 +27,15 @@
     let judge = ''; if (!m.done && !(App.offerProblem(o) || {}).gone) { const v = AI.tradeDelta(G, o, G.userTid), d = v.gets - v.gives; judge = `<p class="small muted">수석 코치: ${d > 1.2 ? '우리에게 이득입니다.' : d > -0.8 ? '주고받는 것이 비슷합니다.' : '우리가 손해로 보입니다.'}</p>`; }
     return `<div class="cm-o">${side('받는 것', o.ap, o.ak, o.ac)}${side('주는 것', o.bp, o.bk, o.bc)}${judge}${m.done ? `<p class="small done">${esc(m.done)}</p>` : `<div class="row"><button class="btn sm pri" data-act="chatOk" data-id="${id}" data-i="${m.i}">수락</button><button class="btn sm" data-act="chatNo" data-id="${id}" data-i="${m.i}">거절</button><button class="btn sm" data-act="chatEdit" data-id="${id}" data-i="${m.i}">고쳐서 제안</button></div>`}</div>`;
   }
+  // 기사 카드
+  const clip = m => m.n ? `<a class="cm-nw" href="#/news/${m.n[0]}">${I('news')}<span><i>하드우드 뉴스</i>${esc(m.n[1])}</span></a>` : '';
   function row(m, prev, k) {
     const room = k === 'room', f = room ? m.f : m.m ? 0 : +k, pf = prev ? room ? prev.f : prev.m ? 0 : +k : null;
-    const sep = !prev || prev.d !== m.d ? `<div class="cm-d"><span>${day(m.d)}</span></div>` : '', same = !sep && pf === f && m.h - prev.h < 12 && !prev.o;
+    const sep = !prev || prev.d !== m.d ? `<div class="cm-d"><span>${day(m.d)}</span></div>` : '', same = !sep && pf === f && m.h - prev.h < 12 && !prev.o && !prev.n;
     if (f === -1) return `${sep}<div class="cm sys"><span>${esc(m.x)}</span>${m.to ? ` <button class="lnk" data-act="chatTo" data-id="${m.to}">쪽지 보기</button>` : ''}</div>`;
-    if (!f) return `${sep}<div class="cm me${same ? ' same' : ''}"><time>${hm(m.h)}</time><p>${esc(m.x)}</p></div>`;
+    if (!f) return `${sep}<div class="cm me${same ? ' same' : ''}"><time>${hm(m.h)}</time><div><p>${esc(m.x)}</p>${clip(m)}</div></div>`;
     const w = who(f);
-    return `${sep}<div class="cm${same ? ' same' : ''}">${same ? '<span></span>' : `<button class="cm-a" data-act="chatWho" data-id="${f}" aria-label="${esc(w.nick)} 정보">${face(w)}</button>`}<div>${same ? '' : `<div class="cm-n"><button data-act="chatWho" data-id="${f}">${App.nickHtml(w)}</button><time>${hm(m.h)}</time></div>`}<p>${esc(m.x)}</p>${m.o ? card(m, k) : ''}</div></div>`;
+    return `${sep}<div class="cm${same ? ' same' : ''}">${same ? '<span></span>' : `<button class="cm-a" data-act="chatWho" data-id="${f}" aria-label="${esc(w.nick)} 정보">${face(w)}</button>`}<div>${same ? '' : `<div class="cm-n"><button data-act="chatWho" data-id="${f}">${App.nickHtml(w)}</button><time>${hm(m.h)}</time></div>`}<p>${esc(m.x)}</p>${clip(m)}${m.o ? card(m, k) : ''}</div></div>`;
   }
 
   // ---------- 그리기 ----------
@@ -165,9 +167,11 @@
     App.dirty();
   }
   App.chatSend = send;
+  // 기사 화면에서 채팅방에 올리기
+  App.chatShare = a => { if (!on()) return; const G = App.G; Talk.post(G, R_().me, '이 기사 보셨나요?', { live: 1, n: [a.i, a.h] }); C.q = Talk.share(G, a).filter(x => x[1]).map(([m, x]) => ({ G, m, x, re: 1 })); delete C.typing.room; refresh(); pump(900); App.dirty(); };
   document.addEventListener('submit', e => { const f = e.target.closest('form[data-chat]'); if (!f) return; e.preventDefault(); const i = f.querySelector('input'); send(f.dataset.chat, i.value); i.value = ''; });
   // 보내기를 눌러도 글자판이 닫히지 않게: 입력 칸이 초점을 잃으면 아래 막대가 나타나며 단추가 밀려 누름이 빗나간다
-  document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.cc-f button, .cc-q button[data-act="chatSay"]')) e.preventDefault(); });
+  document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.cc-f button, .nw-w button, .cc-q button[data-act="chatSay"]')) e.preventDefault(); });
   A.chatSay = el => send(el.dataset.k, el.dataset.x);
   // 선수를 골라 달라고 하거나 내밀기
   A.chatPick = el => {
