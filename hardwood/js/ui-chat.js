@@ -43,7 +43,7 @@
   function paint(el, whole) {
     const R = R_(), k = el.dataset.k, list = k === 'room' ? R.chat : R.dm[k] || [], first = whole || el._i === undefined, near = first || el.scrollHeight - el.scrollTop - el.clientHeight < 90;
     const old = el.querySelector('.cm-t'); if (old) old.remove();
-    if (first) { el.innerHTML = list.length ? '' : `<div class="empty small">${k === 'room' ? '아직 조용합니다' : '아직 나눈 말이 없습니다. 먼저 인사해 보세요'}</div>`; el._i = 0; }
+    if (first) { el.innerHTML = list.length ? '' : `<div class="empty small">${k === 'room' ? '아직 조용합니다' : gone(k) ? '나눈 말이 없습니다' : '아직 나눈 말이 없습니다. 먼저 인사해 보세요'}</div>`; el._i = 0; }
     const from = list.findIndex(m => m.i > el._i);
     if (from >= 0) {
       const em = el.querySelector(':scope > .empty'); if (em) em.remove();
@@ -60,7 +60,10 @@
   const logs = () => [...document.querySelectorAll('.cl')].filter(e => e.offsetParent !== null);
   const roomSeen = () => logs().some(e => e.dataset.k === 'room');
   const SAYS = { room: ['ㅎㅇ', 'ㅅㄱㅅㄱ', 'ㅋㅋㅋㅋ', '팁 좀 주세요', '다들 저녁 드셨어요?'], dm: ['안녕하세요', '좋은 경기였습니다', '제 약점 좀 알려 주세요', '이번엔 제가 이깁니다', '혹시 AI인가요?'] };
+  const gone = k => k !== 'room' && k !== 'dm' && !Talk.byId(App.G, +k); // 방을 떠난 감독
   const view = k => `<div class="cv"><div class="cw"><div class="cl" data-k="${k}" role="log" aria-live="off" tabindex="0"></div><button class="cl-new" data-act="chatDown" hidden>새 글 ${I('down', 'sm')}</button></div>
+    ${gone(k) ? '<p class="cc-x">방을 떠난 감독에게는 쪽지를 보낼 수 없습니다.</p></div>' : say(k)}`;
+  const say = k => `
     <div class="cc-q">${k === 'room' ? `<button class="t" data-act="chatPick" data-w="sell" data-k="room">${I('swap', 'sm')}선수 내놓기</button>` : `<button class="t" data-act="chatPick" data-w="ask" data-k="${k}">${I('swap', 'sm')}선수 달라고 하기</button><button class="t" data-act="chatPick" data-w="give" data-k="${k}">내 선수 내밀기</button>`}${SAYS[k === 'room' ? 'room' : 'dm'].map(x => `<button data-act="chatSay" data-k="${k}" data-x="${x}">${x}</button>`).join('')}</div>
     <form class="cc-f" data-chat="${k}"><input type="text" maxlength="120" placeholder="${k === 'room' ? '모두에게 말하기' : '쪽지 쓰기'}" autocomplete="off" enterkeyhint="send" aria-label="${k === 'room' ? '모두에게 말하기' : '쪽지 쓰기'}"><button class="btn pri">보내기</button></form></div>`;
   // 쪽지 목록: 최근에 말한 순서, 그 아래에 아직 말하지 않은 감독
