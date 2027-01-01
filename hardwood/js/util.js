@@ -69,7 +69,15 @@
   U.fix = (x, d = 1) => (x === undefined || isNaN(x)) ? '-' : Number(x).toFixed(d);
   U.ord = n => n + '위';
 
-  // 받침에 맞는 조사(한글이 아니면 '(이)가' 꼴)
+  // 영문 낱말의 끝소리: 'v' 모음으로 끝남(커리·제임스), 'l' ㄹ 받침(폴·랜들), 'n' 그 밖의 받침(브라운·스콧), '' 영문이 아님
+  function latinEnd(word) {
+    const w = String(word).trim().normalize('NFD').replace(/[\u0300-\u036f.'’]/g, ''); if (!/[a-z]$/i.test(w)) return '';
+    if (/(^|[^A-Za-z])[A-Z]{2,4}$/.test(w)) return /[LR]$/.test(w) ? 'l' : /[MN]$/.test(w) ? 'n' : 'v'; // MVP·FA처럼 글자 이름으로 읽는 말
+    const t = w.toLowerCase().split(/[^a-z]/).pop(); if (/^(jr|sr)$/.test(t)) return 'v'; if (/^(nene|kone|dione|toure)$/.test(t)) return 'v';
+    if (/(l|le)$/.test(t)) return 'l';
+    return /([nmb]|ng|ck|tt|ook|[aeiou]p|[aeiouy][nm]e)$/.test(t) ? 'n' : 'v';
+  }
+  // 받침에 맞는 조사(한글도 영문도 아니면 '(이)가' 꼴)
   U.josa = (word, pair) => {
     const [a, b] = pair.split('/');
     const ch = String(word).trim().slice(-1);
@@ -80,6 +88,8 @@
       return word + (jong ? a : b);
     }
     if (/[0-9]$/.test(ch)) return word + (pair === '으로/로' ? ('036'.includes(ch) ? a : b) : '013678'.includes(ch) ? a : b);
+    const en = latinEnd(word); // 영문은 우리말로 읽었을 때의 끝소리로 정한다
+    if (en) return word + (pair === '으로/로' ? (en === 'n' ? a : b) : en === 'v' ? b : a);
     if (pair === '으로/로') return word + '(으)로';
     return word + '(' + a + ')' + b;
   };

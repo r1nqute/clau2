@@ -413,8 +413,8 @@
   L.env = (G) => {
     const base = Object.assign({}, envFor(G.season)); base.y = G.season;
     if (G.lgAdj) {
-      if (!G.lgAdj.q) G.lgAdj.q = lgBase(G).q; // 예전 저장에는 없다
-      base.lgO = G.lgAdj.o; base.lgD = G.lgAdj.d; base.lgQ = G.lgAdj.q;
+      if (!G.lgAdj.q || !G.lgAdj.t) { const b = lgBase(G); G.lgAdj.q = G.lgAdj.q || b.q; G.lgAdj.t = b.t; } // 예전 저장에는 없다
+      base.lgO = G.lgAdj.o; base.lgD = G.lgAdj.d; base.lgQ = G.lgAdj.q; base.lgT = G.lgAdj.t;
     }
     return base;
   };
@@ -427,6 +427,8 @@
   // 리그 평균 공헌도(경기 엔진 기준점)
   const lgBase = G => HM.Sim.leagueBase(G.teams.map(t => L.roster(G, t.tid).filter(p => !(p.injury && p.injury.days > 0))), G.season);
   L.computeLgAdj = G => { G.lgAdj = lgBase(G); };
+  // 전술 효과의 기준점(그 시즌 코트 위 평균 능력)
+  L.tacBase = G => { if (!G.lgAdj) L.computeLgAdj(G); else if (!G.lgAdj.t) G.lgAdj.t = lgBase(G).t; return G.lgAdj.t; };
   // 팀 전력(상위 8명 가중)
   L.strength = (G, tid) => {
     const ps = L.roster(G, tid).filter(p => !(p.injury && p.injury.days > 20)).sort((a, b) => b.ovr - a.ovr).slice(0, 10);

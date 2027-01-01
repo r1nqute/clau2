@@ -55,7 +55,8 @@
   const pickTeam = (list, w) => { const i = U.wpick(list.map((_, k) => k), list.map(w)); return list[i]; };
   const form = (G, t) => { const r = L.rec(G, t.tid); return r.w + r.l > 9 ? r.w / (r.w + r.l) - 0.5 : 0; };
   function aiTrade(G) {
-    const ai = G.teams.filter(t => t.tid !== G.userTid);
+    // 랭크 모드의 프로게이머는 아무 거래에나 끼지 않고 따로 사냥한다(Rank.hunt)
+    const ai = G.teams.filter(t => t.tid !== G.userTid && !(G.mode === 'rank' && HM.Rank.lvOf(G, t.tid) === 3));
     // 최근에 옮긴 선수는 다시 내보내지 않는다
     const moved = new Set();
     for (const e of (G.tradeLog || []).slice(-60)) if (within(e.date, G.date, 75)) for (const id of [...e.o.ap, ...e.o.bp]) moved.add(id);
@@ -136,6 +137,7 @@
       .map(c => Object.assign(c, { s: AI.taxCost(G, X.tid, X.pay, X.pay - amt(c.p)) * -1 + amt(c.p) / cap * 2.5 - c.g + (X.pay > tax && X.pay - amt(c.p) <= tax ? 0.35 : 0) })).filter(c => c.s > 0.12).sort((a, b) => b.s - a.s).slice(0, 4);
     if (!cand.length) return null;
     const sets = pickSets(G, X.tid, 1), to = U.shuffle((only || G.teams.filter(t => t.tid !== G.userTid && t.tid !== X.tid)).slice());
+    if (G.mode === 'rank') to.sort((a, b) => (HM.Rank.lvOf(G, b.tid) >= 2) - (HM.Rank.lvOf(G, a.tid) >= 2)); // 눈 밝은 감독이 먼저 알아챈다
     for (const c of cand) for (const t of to) {
       const Y = side(G, t.tid);
       const q = Y.n > 14 ? Y.ros.filter(x => !skip(x) && x.ovr < 72 && amt(x) < F.minSal(cy) * 2.2).sort((a, b) => AI.value(G, a, t.tid) - AI.value(G, b, t.tid))[0] : null, bk = q ? [amt(q)] : [];
@@ -162,7 +164,7 @@
       mean = left <= 1 ? 7 : left <= 4 ? 3 : left <= 14 ? 0.75 : left <= 60 ? 0.14 : 0.03;
     } else if (G.phase === 'fa') mean = U.dayDiff(G.cal.fa, G.date) <= 14 ? 0.55 : 0.12;
     else if (G.phase === 'draft') mean = 6;
-    mean *= G.season >= 2015 ? 1.8 : 1.5; // 요즘은 한 해에 마흔 건 안팎, 예전에는 서른 건 안팎이 성사됐다
+    mean *= (G.season >= 2015 ? 1.8 : 1.5) * (G.mode === 'rank' ? 0.7 : 1); // 요즘은 한 해에 마흔 건 안팎, 예전에는 서른 건 안팎이 성사됐다
     // 연봉을 덜어 내는 거래는 시장이 열린 동안 꾸준히 나온다
     const out = [], rush = G.phase === 'regular' && U.dayDiff(G.date, G.cal.deadline) <= 12;
     for (let i = rush ? 2 : 1; i > 0; i--) if (Math.random() < (G.phase === 'fa' ? 0.4 : rush ? 0.6 : 0.05)) { const o = dump(G, p => within(p.signedDate, G.date, 60)); if (o) { out.push(o); if (!rush) return out; } }
@@ -186,7 +188,7 @@
       const o = { a: T.tid, b: user, ap: r.ps.map(p => p.pid), bp: [target.pid], ak: r.ks.map(k => k.id), bk: [] };
       if (!AI.aiAccepts(G, o, T.tid).ok) continue;
       // 현금을 얹어 오기도 한다
-      if (Math.random() < 0.45) { const d = AI.tradeDelta(G, o, T.tid); if (addCash(G, o, Math.max(0.1, d.gets - d.gives * 1.06 - 0.1)) && !AI.aiAccepts(G, o, T.tid).ok) delete o.ac; }
+      if (Math.random() < 0.45) { const d = AI.tradeDelta(G, o, T.tid); if (addCash(G, o, Math.max(0.1, d.gets - d.gives * AI.needK(G, T.tid, user) - 0.1)) && !AI.aiAccepts(G, o, T.tid).ok) delete o.ac; }
       return o;
     }
     return null;
@@ -200,14 +202,13 @@
     save: p => p ? 1 : 1,
   };
   function bestFor(G, T, me, getP, getK, opt = {}) {
-    const y = G.season, w = WANT[opt.want] || WANT.best, floor = OFF[G.phase] ? 0 : 12;
-    void floor;
+    const y = G.season, w = WANT[opt.want] || WANT.best, nk = AI.needK(G, T.tid, me.tid);
     let gT = getP.reduce((s, p) => s + AI.value(G, p, T.tid, { raw: true }), 0) + getK.reduce((s, k) => s + AI.pickValue(G, k, T.tid), 0);
     const tops = getP.map(p => AI.value(G, p, T.tid)).sort((a, b) => b - a), rest = tops.slice(1).reduce((s, x) => s + x, 0);
     const lose = getP.reduce((s, p) => s + AI.value(G, p, me.tid, { raw: true }), 0) + getK.reduce((s, k) => s + AI.pickValue(G, k, me.tid), 0);
     const inAmt = getP.reduce((s, p) => s + amt(p), 0);
     const pool = T.ros.map(x => ({ x, g: AI.giveValue(G, x, T.tid), r: times(AI.value(G, x, me.tid, { raw: true }), w(x, y) * (opt.spread ? 1 : fitIn(me, x, getP))) }))
-      .filter(o => o.g * 1.06 < gT + 0.2).sort((a, b) => b.r - a.r).slice(0, 14);
+      .filter(o => o.g * nk < gT + 0.2).sort((a, b) => b.r - a.r).slice(0, 14);
     const by = new Map(pool.map(o => [o.x, o])), sets = pickSets(G, T.tid);
     const kT = new Map(), kM = new Map();
     for (const k of new Set(sets.flat())) { kT.set(k, AI.pickValue(G, k, T.tid)); kM.set(k, AI.pickValue(G, k, me.tid) * w(null, y)); }
@@ -219,7 +220,7 @@
       for (const k of ks) { g += kT.get(k); r += kM.get(k); }
       const got = getP.length > ps.length ? gT - rest * 0.25 : gT;
       const tT = AI.taxCost(G, T.tid, T.pay, T.pay - out + inAmt), tM = AI.taxCost(G, me.tid, me.pay, me.pay - inAmt + out);
-      if (got - tT < g * 1.06 + 0.15) return;
+      if (got - tT < g * nk + 0.15) return;
       let s = r - tM * 0.6 + (opt.want === 'save' ? (inAmt - out) / T.cap * 14 : 0);
       if (opt.spread) s *= 1 - Math.random() * opt.spread;
       if (s > bs) { bs = s; best = { ps, ks, out, score: s }; }
@@ -229,12 +230,12 @@
     return Object.assign(best, { gain: real - lose, lose, inAmt });
   }
   // 여러 구단에 제안 돌리기: 구단마다 가장 좋은 대답 하나씩, 좋은 순서로
-  function shop(G, pids, pickIds, want = 'best') {
+  function shop(G, pids, pickIds, want = 'best', only = -1) {
     const me = side(G, G.userTid), getP = pids.map(id => G.players[id]).filter(Boolean), getK = pickIds.map(id => G.picks.find(k => k.id === id)).filter(Boolean);
     if (!getP.length && !getK.length) return [];
     const out = [];
     for (const t of G.teams) {
-      if (t.tid === G.userTid) continue;
+      if (t.tid === G.userTid || only >= 0 && t.tid !== only) continue;
       const r = bestFor(G, side(G, t.tid), me, getP, getK, { want });
       if (!r) continue;
       const o = { a: G.userTid, b: t.tid, ap: pids.slice(), bp: r.ps.map(p => p.pid), ak: pickIds.slice(), bk: r.ks.map(k => k.id) };
@@ -243,5 +244,5 @@
     return out.sort((a, b) => b.score - a.score);
   }
 
-  HM.Deals = { aiTrade, dump, marketDay, offerToUser, shop, packages };
+  HM.Deals = { aiTrade, dump, marketDay, offerToUser, shop, packages, side, pickSets };
 })();

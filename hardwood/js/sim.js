@@ -39,9 +39,11 @@
   }
   // 리그 평균(출전 시간 가중). o·d는 공헌도 기준점, q는 스틸·블록·어시스트 비율과 골밑 슛 비중의 기준
   function leagueBase(rosters, y) {
-    const m = eraMix(y), s = { o: 0, d: 0, stl: 0, blk: 0, pss: 0, rim: 0 }; let n = 0, n2 = 0;
+    const m = eraMix(y), s = { o: 0, d: 0, stl: 0, blk: 0, pss: 0, rim: 0 }, tb = { top: 0 }; let n = 0, n2 = 0, nt = 0;
+    for (const k of TACK) tb[k] = 0;
     for (const ps of rosters) {
       const rot = autoRotation(ps, false, null, y);
+      if (ps.length) { const f = profile(ps, rot.minutes); nt++; tb.top += f.ovr; for (const k of TACK) tb[k] += f.a[k]; }
       for (const p of ps) {
         const w = rot.minutes[p.pid] || 0; if (!w) continue;
         const w2 = w * p.t.usg * (1 - p.t.r3);
@@ -50,7 +52,8 @@
       }
     }
     const r3 = v => Math.round(v * 1000) / 1000;
-    return { o: s.o / (n || 1) * 5, d: s.d / (n || 1) * 5, q: { stl: r3(s.stl / (n || 1)), blk: r3(s.blk / (n || 1)), pss: r3(s.pss / (n || 1)), rim: r3(s.rim / (n2 || 1)) } };
+    for (const k in tb) tb[k] = Math.round(tb[k] / (nt || 1) * 10) / 10;
+    return { t: nt ? tb : Object.assign({}, TACB), o: s.o / (n || 1) * 5, d: s.d / (n || 1) * 5, q: { stl: r3(s.stl / (n || 1)), blk: r3(s.blk / (n || 1)), pss: r3(s.pss / (n || 1)), rim: r3(s.rim / (n2 || 1)) } };
   }
   // 리그 전체의 어시스트·스틸·블록 수가 그 시즌 기록과 맞게 하는 계수
   function ratesOf(e) {
@@ -114,42 +117,69 @@
     return { starters, minutes };
   }
 
-  // 전술이 공격 효율(100포제션당 득점)에 주는 효과. O: 공격 다섯 명, D: 수비 다섯 명(선수 객체)
-  function tacticTermFor(O, D, offTac, defTac) {
-    const avg = (arr, k) => arr.reduce((s, p) => s + p.a[k], 0) / (arr.length || 1);
-    let x = 0;
+  // 전술 기준점: 그 시즌 코트 위 다섯 명의 평균 능력(leagueBase가 리그마다 잰다). 재지 못했을 때는 2010년대 평균
+  const TACB = { ins: 52, tp: 36, pss: 62.5, idef: 50.5, hdl: 51.5, spd: 58, orb: 56.5, top: 81 };
+  const TACK = ['ins', 'tp', 'pss', 'idef', 'hdl', 'spd', 'orb'];
+  // 공격 전술과 수비 전술의 상성(공격 쪽 이득, 100포제션당 점수). 가로로도 세로로도 더하면 0에 가까워 리그 평균은 그대로다
+  const MATCH = {
+    bal: { man: 0, zone: 0, press: 0 },
+    in: { man: 0.6, zone: -1.6, press: -0.5 }, // 지역 방어는 골밑을 잠근다
+    out: { man: -0.8, zone: 1.6, press: 0 }, // 지역 방어는 바깥이 빈다
+    motion: { man: -0.7, zone: 0.6, press: 1.5 }, // 빠른 패스가 압박을 뚫는다
+    star: { man: 0.9, zone: -0.6, press: -1.1 }, // 1대1에는 강하고, 여럿이 에워싸면 막힌다
+  };
+  // 상대 전술을 모를 때 쓰는 비율
+  const MIX = { off: [['bal', 0.3], ['in', 0.18], ['out', 0.18], ['motion', 0.17], ['star', 0.17]], def: [['man', 0.6], ['zone', 0.22], ['press', 0.18]] };
+  // 전술이 공격 효율(100포제션당 득점)에 주는 효과. O: 공격 다섯 명, D: 수비 다섯 명(선수 객체), B: 그 시즌 기준점
+  // 팀의 능력이 리그 평균보다 얼마나 좋은지로 정해지고, 한쪽으로 치우치는 값(0.25)이 늘 든다
+  function tacticTermFor(O, D, offTac, defTac, B = TACB) {
+    const n = (arr, k, c) => { let s = 0; for (const p of arr) s += p.a[k]; return clamp((s / (arr.length || 1) - B[k]) / 40 * c, -2.6, 2.6); };
+    let x = (MATCH[offTac.focus] || MATCH.bal)[defTac.def] || 0;
     switch (offTac.focus) {
-      case 'in': x += (avg(O, 'ins') - 62) / 40 * 2.0 - 0.3; break;
-      case 'out': x += (avg(O, 'tp') - 62) / 40 * 2.2 - 0.3; break;
-      case 'motion': x += (avg(O, 'pss') - 62) / 40 * 1.8 - 0.3; break;
+      case 'in': x += n(O, 'ins', 6.5) - 0.25; break;
+      case 'out': x += n(O, 'tp', 4.8) - 0.25; break;
+      case 'motion': x += n(O, 'pss', 6) - 0.25; break;
       case 'star': {
-        const top = O.reduce((m, p) => p.ovr > m ? p.ovr : m, 0);
-        x += (top - 86) / 8 * 1.2 - 0.3; break;
+        let top = 0; for (const p of O) if (p.ovr > top) top = p.ovr;
+        x += clamp((top - B.top) / 6.5, -2.6, 2.6) - 0.25; break;
       }
     }
     switch (defTac.def) {
-      case 'zone': x += (avg(O, 'tp') - 60) / 40 * 2.2 - (avg(D, 'idef') - 60) / 40 * 1.2 - 0.3; break;
-      case 'press': x += (avg(O, 'hdl') - 62) / 40 * 2.0 - (avg(D, 'spd') - 60) / 40 * 1.0 - 0.2; break;
+      case 'zone': x += n(O, 'tp', 3.6) - n(D, 'idef', 3) + 0.15; break;
+      case 'press': x += n(O, 'hdl', 6) - n(D, 'spd', 4) + 0.15; break;
     }
-    // 리바운드: 공격 가담은 두 번째 기회를 늘리지만(공격 리바운드 능력만큼) 상대 속공을 내준다.
-    // 백코트 우선은 두 번째 기회를 버리는 대신 상대 속공(빠른 팀일수록 큼)을 막는다.
-    if (offTac.reb === 'crash') x += 0.4 + (avg(O, 'orb') - 55) / 45 * 1.5;
-    if (offTac.reb === 'back') x -= 0.6;
-    if (defTac.reb === 'crash') x += 0.9;
-    if (defTac.reb === 'back') x -= 0.4 + (avg(O, 'spd') - 55) / 45 * 0.8;
+    // 리바운드: 공격 가담은 두 번째 기회를 늘리지만(공격 리바운드 능력만큼) 상대 속공을 내준다(상대가 빠를수록 크다).
+    // 백코트 우선은 두 번째 기회를 버리는 대신 상대 속공을 막는다.
+    if (offTac.reb === 'crash') x += 0.75 + n(O, 'orb', 4.5);
+    if (offTac.reb === 'back') x -= 0.55 + n(O, 'orb', 3);
+    if (defTac.reb === 'crash') x += 0.9 + n(O, 'spd', 3);
+    if (defTac.reb === 'back') x -= 0.45 + n(O, 'spd', 5);
     return x;
+  }
+  // 출전 시간으로 가중한 팀 평균. 전술 효과는 능력치에 비례하므로 이 평균 하나로 경기 전체의 기댓값을 셀 수 있다
+  function profile(players, minutes) {
+    const a = {}; let n = 0, top = null, sec = null;
+    for (const k of TACK) a[k] = 0;
+    for (const p of players) {
+      const m = minutes[p.pid] || 0; if (!m) continue;
+      n += m; for (const k of TACK) a[k] += p.a[k] * m;
+      if (!top || p.ovr > top.p.ovr) { sec = top; top = { p, m }; } else if (!sec || p.ovr > sec.p.ovr) sec = { p, m };
+    }
+    for (const k of TACK) a[k] /= n || 1;
+    const q = top ? Math.min(1, top.m / 48) : 0;
+    return { a, ovr: top ? top.p.ovr * q + (sec ? sec.p.ovr : top.p.ovr) * (1 - q) : TACB.top };
   }
 
   // 선수별 지시가 공격 효율(100포제션당 득점)에 주는 효과: 공격력이 좋은 선수에게 몰수록 오르고, 아무나 쏘게 하면 내려간다
-  function instrTermFor(O) {
+  function instrTermFor(O, B = TACB) {
     let w0 = 0, w1 = 0, a = 0, b = 0, x = 0, any = false;
     for (const r of O) {
       const I = r.ins || NOINS; if (I.u || I.t || I.d) any = true;
       const u0 = r.p.t.usg, u1 = u0 * USE_K[(I.u || 0) + 1];
       w0 += u0; w1 += u1; a += u0 * r.p.o; b += u1 * r.p.o;
-      // 3점·돌파 비중을 바꾸는 것은 그 능력이 좋을 때만 이득이다
-      if (I.t) x += I.t * (r.p.a.tp - 62) / 40 * 0.45;
-      if (I.d) x += I.d * (r.p.a.ins - 62) / 40 * 0.45;
+      // 3점·돌파를 늘리는 것은 그 능력이 리그 평균보다 좋을 때만, 줄이는 것은 나쁠 때만 이득이다
+      if (I.t) x += I.t * (r.p.a.tp - B.tp) / 40 * 0.45 - 0.04;
+      if (I.d) x += I.d * (r.p.a.ins - B.ins) / 40 * 0.55 - 0.04;
     }
     if (!any) return 0;
     return clamp((b / (w1 || 1) - a / (w0 || 1)) * 0.55, -1.6, 1.6) + clamp(x, -1.2, 1.2) - 0.1;
@@ -174,6 +204,7 @@
       this.neutral = !!opt.neutral;
       this.rubber = opt.rubber ?? 0.003;
       this.autoCoach = opt.autoCoach || [false, false];
+      this.brain = opt.brain || null; // 랭크 모드: 상대 감독이 경기 중에 스스로 대응하는 정도(0 없음, 2 상, 3 프로)
       this.hands = opt.hands ?? -1; // 사람이 직접 지휘하는 쪽(작전 시간을 스스로 부른다)
       this.run = { side: -1, pts: 0 }; // 지금 이어지는 연속 득점
       this.record = !!opt.record || this.live; // 장면 기록(코트 시각화·하이라이트)
@@ -268,7 +299,8 @@
     tempo(t) { return t.tac.pace === 2 ? 0.92 : t.tac.pace === 0 ? 1.09 : 1; }
 
     tacticTerm(off, def) {
-      return tacticTermFor(off.court.map(r => r.p), def.court.map(r => r.p), off.tac, def.tac) + instrTermFor(off.court);
+      const B = this.env.lgT;
+      return tacticTermFor(off.court.map(r => r.p), def.court.map(r => r.p), off.tac, def.tac, B) + instrTermFor(off.court, B);
     }
 
     // ---------- 포제션 하나 ----------
@@ -323,6 +355,7 @@
       if (!this.done && HM.Adv && (this.q !== q0 || this.possCount % 12 === 0)) {
         for (const side of [0, 1]) if (this.autoCoach[side]) HM.Adv.autoAdjust(this, side);
       }
+      if (!this.done && this.brain && (this.q !== q0 || this.possCount % 8 === 0)) { HM.Rank.watch(this); for (const side of [0, 1]) if (this.brain[side]) HM.Rank.live(this, side, this.brain[side]); }
       if (!this.done) { this.subs(this.T[0]); this.subs(this.T[1]); }
     }
 
@@ -726,7 +759,9 @@
         players: t.roster.map(r => Object.assign({ pid: r.p.pid, min: Math.round(r.min), gs: r.starter ? 1 : 0 }, r.s)),
         st: t.st,
       }));
-      return { teams, ot: Math.max(0, this.q - 4), injuries: this.injuries, lead: this.lead, plays: this.record ? this.plays : null };
+      const res = { teams, ot: Math.max(0, this.q - 4), injuries: this.injuries, lead: this.lead, plays: this.record ? this.plays : null };
+      if (this.brain) res.tac = HM.Rank.mainTac(this); // 랭크 모드: 가장 오래 쓴 전술(다음 상대가 참고한다)
+      return res;
     }
   }
 
@@ -738,5 +773,5 @@
     return clamp(6.0 + gmsc / 9 + (s.pm || 0) / 50 - (perMin < 8 ? 0.2 : 0), 3.5, 10);
   }
 
-  HM.Sim = { Game, autoRotation, leagueBase, rating, shortName, tacticTermFor, instrTermFor };
+  HM.Sim = { Game, autoRotation, leagueBase, rating, shortName, tacticTermFor, instrTermFor, profile, MATCH, MIX, TACB };
 })();

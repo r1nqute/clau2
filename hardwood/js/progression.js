@@ -49,6 +49,16 @@
     if (age >= 27) p.pa = Math.max(p.ovr, p.pa - 1.5);
   }
 
+  // 다음 시즌 능력의 기댓값(운은 빼고): 나이 곡선과 잠재력으로 짐작한다. 실제 성장 모드에서는 다음 해의 실제 기록을 참고한다
+  function expectNext(G, p) {
+    const y = G.season, age = P.age(p, y) + 1, gap = p.pa - p.ovr;
+    if (G.settings.prog === 'real' && p.rid && y + 1 <= D().last) { const s = L.snapAt(p.rid, y + 1); if (s) { const x = L.decodeSnap(s); return R.ovr(x.a, x.t) + 0.55 * (p.dev || 0); } }
+    let d = ageCurve(age);
+    if (age <= 25 && gap > 0) d += gap * (age <= 21 ? 0.22 : 0.17); else if (age <= 27 && gap > 0) d += gap * 0.1;
+    if (gap <= 0 && d > 0) d *= 0.3;
+    return U.clamp(p.ovr + d + (p.a.wrk - 60) / 40, 30, 99);
+  }
+
   // 실제 커리어 따라가기: 그 해의 실제 능력치 + 선수만의 편차
   function realDevelop(G, p, s, age) {
     const x = L.decodeSnap(s);
@@ -203,5 +213,5 @@
     return delta;
   }
 
-  HM.Prog = { naturalTick, developAll, retirements, injectEntrants, randomDevelop, shiftOvr, ageCurve, normalize, measure };
+  HM.Prog = { expectNext, naturalTick, developAll, retirements, injectEntrants, randomDevelop, shiftOvr, ageCurve, normalize, measure };
 })();

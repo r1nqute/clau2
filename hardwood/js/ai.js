@@ -31,7 +31,8 @@
     }
     const cut = p.injury ? hurtCut(G, p, strat) : 0;
     if (cut) base *= base > 0 ? 1 - cut : 1 + cut * 0.4;
-    return Math.max(opt.raw ? -3 : 0.03, base);
+    base = Math.max(opt.raw ? -3 : 0.03, base);
+    return G.mode === 'rank' && tid >= 0 ? HM.Rank.see(G, p, tid, base, opt) : base; // 랭크 모드: 감독마다 보는 눈이 다르다
   }
   // 부상으로 못 뛰는 몫: 이번(여름이면 다음) 시즌에서 빠지는 비율만큼 깎는다. 우승을 노리는 팀과 계약이 끝나 가는 선수일수록 크다
   let hurtMemo = {};
@@ -87,7 +88,7 @@
   }
   // 내줄 때의 값: 우리에게 쓸모가 적어도 시장에서(우승을 노리는 팀에서도) 받을 수 있는 값보다 헐값에 내주지는 않는다
   function giveValue(G, p, tid) {
-    const raw = strat => value(G, p, -1, { raw: true, strat }), own = Math.max(value(G, p, tid, { raw: true }), 0.85 * raw('mid'), 0.8 * raw('contend'));
+    const raw = strat => value(G, p, -1, { raw: true, strat }), fl = G.mode === 'rank' ? HM.Rank.floorOf(G, tid) : 1, own = Math.max(value(G, p, tid, { raw: true }), 0.85 * fl * raw('mid'), 0.8 * fl * raw('contend'));
     if (own <= 0) return own * 0.6; // 부담스러운 계약은 조금 손해를 보고라도 넘기고 싶어 한다
     return Math.max(0.03, tid >= 0 && tid === p.tid ? own * icon(G, p) : own);
   }
@@ -114,8 +115,11 @@
     v *= Math.pow(0.88, Math.max(0, ahead));
     if (ahead > 0) v = v * 0.7 + 2.0 * 0.3 * (pk.round === 1 ? 1 : 0.15); // 먼 미래는 평균으로
     const strat = tid >= 0 ? G.teams[tid].strategy : 'mid';
-    return v * (strat === 'rebuild' ? 1.35 : strat === 'contend' ? 0.75 : 1);
+    v *= strat === 'rebuild' ? 1.35 : strat === 'contend' ? 0.75 : 1;
+    return G.mode === 'rank' && tid >= 0 ? HM.Rank.seePick(G, pk, tid, v) : v;
   }
+  // 트레이드에서 받는 쪽이 주는 것의 몇 배를 바라나
+  const needK = (G, tid, other) => G.mode === 'rank' ? HM.Rank.needOf(G, tid, other) : 1.06;
 
   // ---------- 트레이드 ----------
   // offer: { a: tidA, b: tidB, ap: [pid], bp: [pid], ak: [pickId], bk: [pickId], ac: 현금, bc: 현금 }  (a가 보내는 것 ap/ak/ac, b가 보내는 것 bp/bk/bc)
@@ -173,7 +177,7 @@
     if (errs.length) return { ok: false, why: errs[0] };
     if ([...o.ak, ...o.bk].some(id => { const k = G.picks.find(x => x.id === id); return !k || k.used; })) return { ok: false, why: '이미 쓴 지명권은 거래할 수 없습니다.' };
     const d = tradeDelta(G, o, aiTid);
-    const need = d.gives * 1.06 + 0.15;
+    const need = d.gives * needK(G, aiTid, aiTid === o.a ? o.b : o.a) + 0.15;
     if (d.gets >= need) return { ok: true, d };
     const gap = need - d.gets;
     const why = d.icon >= 1.5 && gap > 0.4 ? '프랜차이즈 스타라서 웬만한 제안에는 내주지 않겠답니다.' : gap > d.gives * 0.5 ? '터무니없는 제안이라며 웃어넘깁니다.' : gap > 1 ? '받는 쪽이 한참 모자랍니다.' : '조금만 더 얹어 주면 생각해 보겠답니다.';
@@ -200,6 +204,7 @@
     const pk = {}; for (const id of [...o.ak, ...o.bk]) { const k = G.picks.find(x => x.id === id); pk[id] = [k.season, k.round, k.orig]; }
     (G.tradeLog = G.tradeLog || []).push({ date: G.date, season: G.season, o: { a: o.a, b: o.b, ap: o.ap.slice(), bp: o.bp.slice(), ak: o.ak.slice(), bk: o.bk.slice(), ac: ma.send, bc: mb.send }, at, sal, pk, tpe: [ra.made, rb.made] });
     if (G.tradeLog.length > 400) G.tradeLog.splice(0, G.tradeLog.length - 400);
+    if (G.mode === 'rank') HM.Rank.afterTrade(G, o);
   }
   // AI가 균형을 맞추려 요구하는 것(사용자 → AI)
   // protect: 사용자 쪽에서 내주지 않을 선수
@@ -247,7 +252,7 @@
       if (errs.length) return null;
       // 4) 가치가 모자라면 우리 자산 중 모자란 만큼에 가장 가까운 것을 더한다
       const d = tradeDelta(G, n, aiTid);
-      const gap = d.gives * 1.06 + 0.15 - d.gets;
+      const gap = d.gives * needK(G, aiTid, userTid) + 0.15 - d.gets;
       const assets = [];
       for (const p of L.roster(G, userTid)) if (!n[userGives].includes(p.pid) && !protect.includes(p.pid)) assets.push({ kind: 'p', id: p.pid, v: value(G, p, aiTid) });
       for (const pk of livePicks(G, userTid)) if (!n[userGivesK].includes(pk.id)) assets.push({ kind: 'k', id: pk.id, v: pickValue(G, pk, aiTid) });
@@ -371,12 +376,13 @@
         const full = n >= 15;
         if (full && !(worst && p.ovr >= worst.ovr + 4 && p.ovr >= 74)) continue;
         if (n >= 13 && tenth && p.ovr < tenth.ovr - 1) continue;
-        const own = p.lastTid === t.tid;
-        let how = false, yrs = ask.yrs;
-        for (; yrs >= 1 && !how; yrs--) how = canSign(G, t.tid, ask.amt, own, { yp: p.yearsPro, yrs, pay: payOf[t.tid], pid: p.pid });
-        if (!how || t.tid !== G.userTid && n >= 13 && how === 'min' && dodges(G, t, payOf[t.tid], ask.amt)) continue;
+        const own = p.lastTid === t.tid, b = G.mode === 'rank' ? HM.Rank.bid(G, t, p, ask.amt, dep) : null;
+        if (G.mode === 'rank' && !b) continue; // 랭크 모드: 감독이 나서지 않는다
+        let how = false, yrs = ask.yrs, amt = b ? Math.round(b.amt / 10) * 10 : ask.amt;
+        for (; yrs >= 1 && !how; yrs--) { how = canSign(G, t.tid, amt, own, { yp: p.yearsPro, yrs, pay: payOf[t.tid], pid: p.pid }); if (!how && amt > ask.amt) { amt = ask.amt; yrs++; } }
+        if (!how || t.tid !== G.userTid && n >= 13 && how === 'min' && dodges(G, t, payOf[t.tid], amt)) continue;
         yrs++;
-        cands.push({ t, amt: ask.amt, yrs, how, s: offerScore(G, p, t.tid, ask.amt, yrs) + Math.random() * 0.1, full });
+        cands.push({ t, amt, yrs, how, s: offerScore(G, p, t.tid, amt, yrs) + Math.random() * 0.1 + (b ? b.s : 0), full });
       }
       if (!cands.length) continue;
       cands.sort((a, b) => b.s - a.s);
@@ -405,7 +411,9 @@
     const pool = L.fas(G).filter(p => !reserved(G, p) && !(p.injury && p.injury.days > 7) && asking(G, p).amt <= min(p) * 1.05).sort((a, b) => b.ovr - a.ovr).slice(0, 14);
     if (!pool.length) return null;
     const recent = p => p.signedDate && U.dayDiff(p.signedDate, G.date) < 30;
-    for (const t of U.shuffle(G.teams.filter(x => x.tid !== G.userTid)).slice(0, 8)) {
+    let who = U.shuffle(G.teams.filter(x => x.tid !== G.userTid));
+    if (G.mode === 'rank') who = who.map(t => [t, HM.Rank.lvOf(G, t.tid) * 0.5 + Math.random()]).sort((a, b) => b[1] - a[1]).map(x => x[0]); // 시장을 자주 보는 감독이 먼저 채 간다
+    for (const t of who.slice(0, 8)) {
       const ps = L.roster(G, t.tid).sort((a, b) => a.ovr - b.ovr), full = ps.length >= 15;
       const out = ps.slice(0, 3).find(p => P.age(p, G.season) >= 23 && p.pa - p.ovr < 8 && p.contract && p.contract.exp <= cy && F.salAt(p.contract, cy) <= min(p) * 2.5 && !recent(p));
       if (full && !out) continue;
@@ -432,8 +440,8 @@
       const ask = asking(G, p);
       const v = value(G, p, t.tid, { noContract: true });
       const pay = F.payroll(G, t.tid, y + 1), min = ask.amt <= F.minSal(y + 1, p.yearsPro) * 1.0001;
-      const want = ask.amt <= worthOf(G, p, y + 1) * 1.15 && (min || pay + ask.amt <= limit || !user && p.ovr >= 84 && pay + ask.amt <= limit * 1.12) && v > 0.2;
-      if (want && Math.random() < 0.85 && offerScore(G, p, t.tid, ask.amt, ask.yrs) >= 0.95) {
+      const want = ask.amt <= worthOf(G, p, y + 1) * (G.mode === 'rank' ? HM.Rank.payUp(G, t.tid) : 1.15) && (min || pay + ask.amt <= limit || !user && p.ovr >= 84 && pay + ask.amt <= limit * 1.12) && v > 0.2;
+      if (want && Math.random() < (G.mode === 'rank' ? HM.Rank.keepK(G, t.tid) : 0.85) && offerScore(G, p, t.tid, ask.amt, ask.yrs) >= 0.95) {
         p.contract = F.makeContract(y + 1, ask.amt, ask.yrs, min ? 0 : stdRaise(y + 1, true)); p.contract.how = min ? 'min' : 'bird';
         kept.push(p);
       } else { p.lastTid = t.tid; p.tid = -1; p.contract = null; left.push(p); }
@@ -471,9 +479,9 @@
 
   // ---------- 드래프트 ----------
   function draftScore(G, p, tid) {
-    const scout = 0.65 * p.pa + 0.35 * p.ovr + (U.hrand(p.pid + 's' + tid) - 0.5) * 7;
-    const rp = p.prospect && (p.prospect.realPick || p.prospect.mockRank || p.prospect.fakeRank);
-    if (rp) return (70 - rp) * 0.55 + scout * 0.45;
+    const sk = G.mode === 'rank' ? HM.Rank.scoutK(G, tid) : 1, scout = 0.65 * p.pa + 0.35 * p.ovr + (U.hrand(p.pid + 's' + tid) - 0.5) * 7 * sk;
+    const rp = p.prospect && (p.prospect.realPick || p.prospect.mockRank || p.prospect.fakeRank), k = sk < 0.3 ? 0.2 : sk < 0.8 ? 0.4 : 0.55; // 눈이 좋은 감독일수록 예상 순위보다 제 평가를 믿는다
+    if (rp) return (70 - rp) * k + scout * (1 - k);
     return scout;
   }
   function aiDraftPick(G, tid, pool) {
@@ -483,18 +491,19 @@
   }
 
   // ---------- 로스터·전술 ----------
+  // 구단의 기본 전술: 리그 평균보다 잘하는 것을 살린다. 감독 취향이 조금 섞여 구단마다 색이 다르다
   function aiTactics(G, t) {
-    const ps = L.roster(G, t.tid).sort((a, b) => b.ovr - a.ovr).slice(0, 8);
-    if (!ps.length) return;
-    const avg = k => U.avg(ps.map(p => p.a[k]));
-    const tac = { pace: 1, focus: 'bal', def: 'man', reb: 'bal' };
-    if (ps[0].ovr >= 91 && ps[0].ovr - (ps[1]?.ovr || 0) >= 6 && ps[0].t.usg < 0.28) tac.focus = 'star'; // 이미 공을 독차지하는 에이스에게 더 몰지는 않는다
-    else if (avg('tp') >= 66 && G.season >= 1995) tac.focus = 'out';
-    else if (avg('ins') >= 68) tac.focus = 'in';
-    else if (avg('pss') >= 66) tac.focus = 'motion';
-    if (avg('spd') >= 64) tac.pace = 2; else if (avg('spd') <= 52) tac.pace = 0;
-    if (avg('orb') >= 64) tac.reb = 'crash';
-    t.tactics = tac;
+    const ps = L.roster(G, t.tid); if (!ps.length) return;
+    const B = L.tacBase(G), me = [HM.Sim.profile(ps, HM.Sim.autoRotation(ps, false, null, G.season).minutes)], op = [{ a: B, ovr: B.top }], M = HM.Sim.MIX, term = HM.Sim.tacticTermFor;
+    const mood = k => (U.hrand(`${t.abbr}|${G.season}|${k}`) - 0.5) * 1.1, best = (list, f) => list.map(v => [v, f(v) + mood(v)]).sort((a, b) => b[1] - a[1])[0][0];
+    const own = (focus, reb) => U.sum(M.def.map(([d, w]) => w * term(me, op, { focus, reb }, { def: d, reb: 'bal' }, B))), their = (def, reb) => U.sum(M.off.map(([f, w]) => w * term(op, me, { focus: f, reb: 'bal' }, { def, reb }, B)));
+    const spd = me[0].a.spd - B.spd;
+    t.tactics = {
+      pace: spd + mood('pace') * 3 >= 3 ? 2 : spd + mood('pace') * 3 <= -3 ? 0 : 1,
+      focus: best(['bal', 'in', 'out', 'motion', 'star'].filter(f => f !== 'out' || G.season >= 1988), f => own(f, 'bal') + (f === 'bal' ? 0.35 : 0)),
+      def: best(['man', 'zone', 'press'], d => -their(d, 'bal') - (d === 'press' ? 0.35 : 0) + (d === 'man' ? 0.35 : 0)),
+      reb: best(['bal', 'crash', 'back'], r => own('bal', r) - their('man', r) + (r === 'bal' ? 0.3 : 0)),
+    };
   }
   function setStrategies(G) {
     const ranked = G.teams.map(t => ({ t, s: L.strength(G, t.tid) + recPct(G, t.tid) * 14 })).sort((a, b) => b.s - a.s);
@@ -561,7 +570,7 @@
   }
 
   HM.AI = {
-    value, tenure, icon, pickValue, projectedPick, tradeCheck, tradeIssues, tradeDelta, taxCost, money, aiAccepts, execTrade, balance, giveValue,
+    value, tenure, icon, pickValue, needK, projectedPick, tradeCheck, tradeIssues, tradeDelta, taxCost, money, aiAccepts, execTrade, balance, giveValue,
     livePicks, reserved, releaseOptions, asking, offerScore, teamAppeal, signCheck, canSign, sign, stdRaise, faDay, faTick, churn, aiResign, resignTeam, capRoom, capYear, payroll,
     decideOptions, optionWorth, takeOption, dropOption, draftScore, aiDraftPick, aiTactics, setStrategies, fillRoster, trimRoster, release,
   };

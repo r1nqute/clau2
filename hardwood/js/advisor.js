@@ -260,8 +260,9 @@
     const ps = [];
     for (const t of G.teams) ps.push(...starters(G, t.tid));
     const a = {}; for (const k of R.KEYS) a[k] = U.avg(ps.map(p => p.a[k]));
-    const p0 = { a, ovr: U.avg(ps.map(p => p.ovr)), hgt: 200 };
-    return [p0, p0, p0, p0, p0];
+    Object.assign(a, L.tacBase(G)); // 전술에 쓰는 능력은 벤치까지 넣은 코트 위 평균으로
+    const p0 = { a, ovr: U.avg(ps.map(p => p.ovr)), hgt: 200 }, p1 = { a, ovr: L.tacBase(G).top, hgt: 200 };
+    return [p1, p0, p0, p0, p0];
   }
   const BASE = { pace: 1, focus: 'bal', def: 'man', reb: 'bal' };
   const TXT = {
@@ -272,19 +273,18 @@
   };
   // myFive vs oppFive(없으면 리그 평균). 각 항목의 선택지별 효과(100포제션당 득실)
   function tacticOptions(G, myFive, oppFive, oppTac) {
-    const opp = oppFive || avgFive(G);
-    const ot = Object.assign({}, BASE, oppTac || {});
+    const opp = oppFive || avgFive(G), B = L.tacBase(G);
+    // 상대를 정하지 않았으면 여러 전술을 고루 만난다고 본다
+    const ofs = oppTac ? [[oppTac.focus || 'bal', 1]] : Sim.MIX.off, dfs = oppTac ? [[oppTac.def || 'man', 1]] : Sim.MIX.def, rb = oppTac && oppTac.reb || 'bal';
+    const own = (focus, reb) => U.sum(dfs.map(([d, w]) => w * Sim.tacticTermFor(myFive, opp, { focus, reb }, { def: d, reb: rb }, B)));
+    const their = (def, reb) => U.sum(ofs.map(([f, w]) => w * Sim.tacticTermFor(opp, myFive, { focus: f, reb: rb }, { def, reb }, B)));
     const res = {};
     // 공격 전술: 우리 공격 효율
-    res.focus = Object.keys(TXT.focus).map(f => ({ v: f, eff: Sim.tacticTermFor(myFive, opp, { focus: f, reb: 'bal' }, { def: ot.def, reb: ot.reb }) - Sim.tacticTermFor(myFive, opp, { focus: 'bal', reb: 'bal' }, { def: ot.def, reb: ot.reb }) }));
+    res.focus = Object.keys(TXT.focus).map(f => ({ v: f, eff: own(f, 'bal') - own('bal', 'bal') }));
     // 수비 전술: 상대 공격 효율을 얼마나 깎나
-    res.def = Object.keys(TXT.def).map(d => ({ v: d, eff: -(Sim.tacticTermFor(opp, myFive, { focus: ot.focus, reb: ot.reb }, { def: d, reb: 'bal' }) - Sim.tacticTermFor(opp, myFive, { focus: ot.focus, reb: ot.reb }, { def: 'man', reb: 'bal' })) }));
+    res.def = Object.keys(TXT.def).map(d => ({ v: d, eff: their('man', 'bal') - their(d, 'bal') }));
     // 리바운드: 우리 공격 + 상대 공격 양쪽
-    res.reb = Object.keys(TXT.reb).map(r => {
-      const mine = Sim.tacticTermFor(myFive, opp, { focus: 'bal', reb: r }, { def: 'man', reb: ot.reb }) - Sim.tacticTermFor(myFive, opp, { focus: 'bal', reb: 'bal' }, { def: 'man', reb: ot.reb });
-      const theirs = Sim.tacticTermFor(opp, myFive, { focus: 'bal', reb: ot.reb }, { def: 'man', reb: r }) - Sim.tacticTermFor(opp, myFive, { focus: 'bal', reb: ot.reb }, { def: 'man', reb: 'bal' });
-      return { v: r, eff: mine - theirs };
-    });
+    res.reb = Object.keys(TXT.reb).map(r => ({ v: r, eff: own('bal', r) - own('bal', 'bal') - their('man', r) + their('man', 'bal') }));
     for (const k of ['focus', 'def', 'reb']) res[k].sort((a, b) => b.eff - a.eff);
     return res;
   }
@@ -379,8 +379,8 @@
     }
     // 상대 슈팅
     if (os.tpa >= 8 && os.tpm / os.tpa >= 0.45 && my.tac.def === 'zone') tips.push({ id: 'zone3', pri: 8, kind: 'tac', txt: `상대가 3점을 ${os.tpm}/${os.tpa}로 터뜨립니다. 지역 방어를 풀고 대인 방어로 바꾸세요.`, act: setTac('def', 'man') });
-    const oppPaint = op.st.pitp, myIdef = U.avg(my.court.map(r => r.p.a.idef)), oppTp = U.avg(op.court.map(r => r.p.a.tp));
-    if (my.tac.def === 'man' && oppPaint >= 14 + q * 6 && oppTp < 58 && myIdef >= 55) tips.push({ id: 'zonein', pri: 6, kind: 'tac', txt: `상대가 골밑에서 ${oppPaint}점을 넣었고 외곽은 약합니다. 지역 방어로 페인트존을 잠그세요.`, act: setTac('def', 'zone') });
+    const oppPaint = op.st.pitp, TB = game.env.lgT || Sim.TACB, myIdef = U.avg(my.court.map(r => r.p.a.idef)), oppTp = U.avg(op.court.map(r => r.p.a.tp));
+    if (my.tac.def === 'man' && oppPaint >= 14 + q * 6 && oppTp < TB.tp && myIdef >= TB.idef && op.tac.focus !== 'out') tips.push({ id: 'zonein', pri: 6, kind: 'tac', txt: `상대가 골밑에서 ${oppPaint}점을 넣었고 외곽은 약합니다. 지역 방어로 페인트존을 잠그세요.`, act: setTac('def', 'zone') });
     // 우리 공격
     if (ms.tpa >= 10 && ms.tpm / ms.tpa < 0.27 && my.tac.focus === 'out') tips.push({ id: 'cold', pri: 6, kind: 'tac', txt: `3점이 ${ms.tpm}/${ms.tpa}로 안 들어갑니다. 골밑 공략으로 바꿔 보세요.`, act: setTac('focus', 'in') });
     const tovLim = q <= 2 ? 9 : q === 3 ? 13 : 17;

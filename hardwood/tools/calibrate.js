@@ -16,7 +16,7 @@ for (const [pid, list] of Object.entries(D.snaps)) for (const s of list) if (s[0
 for (const t of Object.values(teams)) { t.players.sort((a, b) => b.realMin - a.realMin); t.players = t.players.slice(0, 15); }
 // 리그 기준: 자동 로테이션 출전 시간으로 가중한 평균
 const base = Sim.leagueBase(Object.values(teams).map(t => t.players), Y);
-env.lgO = base.o; env.lgD = base.d; env.lgQ = base.q;
+env.lgO = base.o; env.lgD = base.d; env.lgQ = base.q; env.lgT = base.t;
 console.log(`${Y} env`, JSON.stringify(env));
 
 const list = Object.values(teams);
