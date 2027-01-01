@@ -110,6 +110,7 @@
       <div class="kpis wide">${kp.map(([a, b, d]) => `<div><h3>${a}</h3><b>${b}</b><div class="small muted">${d || '&nbsp;'}</div></div>`).join('')}
         <div><h3>이사회 신뢰</h3><b>${c}</b><div class="bar" style="margin-top:5px"><i style="width:${c}%;background:${c < 30 ? 'var(--bad)' : c < 55 ? 'var(--warn)' : 'var(--good)'}"></i></div></div></div>
       ${nextMatch()}
+      ${App.rankHome()}
       ${App.panel('할 일', todo.length ? `<div class="todo">${todo.slice(0, 7).map(x => `<a href="#/${x.href}" class="${x.lv}">${I(x.ic)}<span>${esc(x.txt)}</span>${I('right', 'sm')}</a>`).join('')}</div>` : App.empty('급한 일이 없습니다', '계속을 눌러 시간을 진행하세요'), { cls: 'm-todo', ic: 'check', r: `목표: ${esc((G.board.exp?.txt || '-').split(' — ')[0])}` })}
       ${App.panel('받은 편지함', G.inbox.slice(0, 7).map(m => msgRow(m, false)).join('') || App.empty('편지가 없습니다'), { cls: 'm-mail flush', ic: 'mail', r: App.more('inbox') })}
       ${G.phase === 'preseason' ? App.panel('시즌 주요 일정', steps(), { cls: 'm-week', ic: 'calendar', r: App.more('schedule/calendar', '달력') }) : App.panel('이번 주', weekStrip(), { cls: 'm-week', ic: 'calendar', r: App.more('schedule/calendar', '달력') })}
@@ -193,21 +194,23 @@
       <table class="t dealt" style="margin-top:10px"><thead><tr><th>${U.seasonLabel(cy)}</th><th class="r">${esc(me.abbr)}</th><th class="r">${esc(them.abbr)}</th></tr></thead><tbody>${App.dealMoney(o)}</tbody></table><div class="note" style="margin-top:10px">${I('report', 'sm')} 수석 코치: ${d > 1.2 ? '우리에게 이득으로 보입니다.' : d > -0.8 ? '서로 주고받는 것이 비슷합니다.' : '우리가 손해를 보는 거래로 보입니다.'}</div>`;
   }
   A.readAll = () => { for (const m of G_().inbox) m.read = true; App.toast('모두 읽음으로 표시했습니다'); App.rerender(); };
-  A.offerAccept = el => {
-    const G = G_(), m = G.inbox.find(x => x.id === +el.dataset.id), o = m.offer;
-    const pick = (id, tid) => { const k = G.picks.find(x => x.id === id); return k && k.tid === tid && !k.used; };
+  // 제안을 지금 그대로 받을 수 있는지. 안 되면 까닭을 돌려준다
+  App.offerProblem = o => {
+    const G = G_(), pick = (id, tid) => { const k = G.picks.find(x => x.id === id); return k && k.tid === tid && !k.used; };
     const still = o.ap.every(id => G.players[id] && G.players[id].tid === o.a) && o.bp.every(id => G.players[id] && G.players[id].tid === o.b) && o.ak.every(id => pick(id, o.a)) && o.bk.every(id => pick(id, o.b));
-    if (!still) { m.done = '자산 구성이 바뀌어 제안이 무효가 되었습니다.'; App.rerender(); return; }
-    if (!App.tradeAllowed()) { App.toast('지금은 트레이드할 수 없습니다'); return; }
-    const errs = AI.tradeCheck(G, o);
-    if (errs.length) { App.toast(errs[0], 4000); return; }
-    AI.execTrade(G, o); m.done = '트레이드를 수락했습니다.';
-    Season.news(G, Season.tradeText(G, o), { type: 'trade' });
+    if (!still) return { gone: '자산 구성이 바뀌어 제안이 무효가 되었습니다.' };
+    if (!App.tradeAllowed()) return { why: '지금은 트레이드할 수 없습니다' };
+    const errs = AI.tradeCheck(G, o); return errs.length ? { why: errs[0] } : null;
+  };
+  A.offerAccept = el => {
+    const G = G_(), m = G.inbox.find(x => x.id === +el.dataset.id), no = App.offerProblem(m.offer);
+    if (no) { if (no.gone) { m.done = no.gone; App.rerender(); } else App.toast(no.why, 4000); return; }
+    Season.userTrade(G, m.offer); m.done = '트레이드를 수락했습니다.'; if (App.chatDone) App.chatDone(m.id, m.done);
     App.toast('트레이드 성사!'); App.autosave(); App.rerender();
   };
-  A.offerDecline = el => { const m = G_().inbox.find(x => x.id === +el.dataset.id); m.done = '제안을 거절했습니다.'; App.rerender(); };
-  A.offerEdit = el => {
-    const o = G_().inbox.find(x => x.id === +el.dataset.id).offer;
+  A.offerDecline = el => { const m = G_().inbox.find(x => x.id === +el.dataset.id); m.done = '제안을 거절했습니다.'; Season.tell(G_(), 'answered', m.offer, false); if (App.chatDone) App.chatDone(m.id, m.done); App.rerender(); };
+  A.offerEdit = el => App.offerEdit(G_().inbox.find(x => x.id === +el.dataset.id).offer);
+  App.offerEdit = o => {
     App.ui.trade = { partner: o.a, mine: o.bp.slice(), theirs: o.ap.slice(), myPicks: o.bk.slice(), theirPicks: o.ak.slice(), myCash: o.bc || 0, theirCash: o.ac || 0 };
     App.go('#/trade');
   };

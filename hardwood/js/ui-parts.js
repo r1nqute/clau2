@@ -12,7 +12,7 @@
   };
   App.fromOf = m => {
     const f = FROM[m.type] || FROM.info, G = App.G;
-    if (m.type === 'offer' && m.offer) return { ic: f[0], who: `${G.teams[m.offer.a].ko} 단장`, team: G.teams[m.offer.a] };
+    if (m.type === 'offer' && m.offer) return { ic: f[0], who: App.dealer(m.offer.a), team: G.teams[m.offer.a] };
     if ((m.type === 'complaint' || m.type === 'talk') && m.pid && G.players[m.pid]) return { ic: f[0], who: G.players[m.pid].name };
     return { ic: f[0], who: f[1] };
   };

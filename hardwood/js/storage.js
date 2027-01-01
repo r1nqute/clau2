@@ -49,7 +49,7 @@
 
   function metaOf(G) {
     const t = G.teams[G.userTid], r = HM.L.rec(G, t.tid);
-    return { id: G.saveId, rec: r && r.w + r.l ? `${r.w}승 ${r.l}패` : '', slot: slotOf(G.saveId), name: `${t.ko} · ${G.manager.name}`, team: t.abbr, colors: t.colors, season: G.season, date: G.date, phase: G.phase, updated: Date.now(), start: G.startYear };
+    return { id: G.saveId, rec: r && r.w + r.l ? `${r.w}승 ${r.l}패` : '', slot: slotOf(G.saveId), name: `${t.ko} · ${G.manager.name}`, team: t.abbr, colors: t.colors, season: G.season, date: G.date, phase: G.phase, updated: Date.now(), start: G.startYear, rk: G.mode === 'rank' && G.rank ? HM.Rank.tier(G.rank.me.rp).txt : undefined };
   }
 
   const fresh = G => HM.Season && HM.Season.upgrade ? HM.Season.upgrade(G) : G; // 옛 저장에 없는 값 채우기

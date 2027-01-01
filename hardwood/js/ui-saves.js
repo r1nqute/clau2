@@ -20,7 +20,7 @@
   const firstEmpty = s => { for (let n = 1; n <= N; n++) if (!s.by[n]) return n; return 0; };
   const where = m => m.cloud && m.local ? `<span class="pill good">${I('cloud', 'sm')}클라우드 · 이 기기</span>` : m.cloud ? `<span class="pill good">${I('cloud', 'sm')}클라우드</span>` : `<span class="pill">${I('device', 'sm')}이 기기</span>`;
   const info = m => `<span class="tbadge" style="${App.tstyle({ colors: m.colors || ['#555555', '#cccccc'] })}">${esc(m.team)}</span>
-    <div style="flex:1;min-width:0"><b>${esc(m.name)}</b><div class="small muted">${U.seasonLabel(m.season)} · ${U.fmtDate(m.date)} · ${App.phaseTxt(m.phase)}</div>
+    <div style="flex:1;min-width:0"><b>${esc(m.name)}</b>${m.rk ? ` <span class="pill xs gold">랭크 ${esc(m.rk)}</span>` : ''}<div class="small muted">${U.seasonLabel(m.season)} · ${U.fmtDate(m.date)} · ${App.phaseTxt(m.phase)}</div>
     <div class="small faint">${new Date(m.updated).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 저장 ${where(m)}</div></div>`;
 
   // ---------- 타이틀: 이어하기 ----------
@@ -33,7 +33,7 @@
     const row = x => `<div class="slot-row"><span class="slot-no">${St.slotOf(x.id) || '-'}</span>${info(x)}
       <div class="slot-acts"><button class="btn pri sm" data-act="loadSave" data-id="${esc(x.id)}">불러오기</button><button class="btn sm danger" data-act="delSave" data-id="${esc(x.id)}">삭제</button></div></div>`;
     return `<section class="rz" style="${App.tstyle({ colors: m.colors || ['#555555', '#cccccc'] })}"><span class="tbadge lg">${esc(m.team)}</span>
-        <div class="rz-i"><b>${esc(m.name)}</b><span>${U.seasonLabel(m.season)} · ${U.fmtDate(m.date).replace(/^\d+년 /, '')} · ${App.phaseTxt(m.phase)}${m.rec ? ` · ${esc(m.rec)}` : ''}</span><span class="rz-s">${no(m)} · ${ago(m.updated)} 저장${m.cloud ? ` · ${I('cloud', 'sm')} 클라우드` : ''}</span></div>
+        <div class="rz-i"><b>${esc(m.name)}${m.rk ? ` <span class="pill xs gold">랭크 ${esc(m.rk)}</span>` : ''}</b><span>${U.seasonLabel(m.season)} · ${U.fmtDate(m.date).replace(/^\d+년 /, '')} · ${App.phaseTxt(m.phase)}${m.rec ? ` · ${esc(m.rec)}` : ''}</span><span class="rz-s">${no(m)} · ${ago(m.updated)} 저장${m.cloud ? ` · ${I('cloud', 'sm')} 클라우드` : ''}</span></div>
         <div class="rz-b"><button class="btn pri" data-act="loadSave" data-id="${esc(m.id)}">${I('play')}이어서 하기</button><button class="iconbtn" data-act="delSave" data-id="${esc(m.id)}" aria-label="이 저장 삭제" title="이 저장 삭제">${I('close')}</button></div></section>
       ${rest.length ? `<details class="card rzl" ${rest.length < 3 ? 'open' : ''}><summary>다른 저장 ${rest.length}개<span class="small muted">슬롯 ${Object.keys(s.by).length}/${N} 사용</span></summary><div class="slot-list">${rest.map(row).join('')}</div>${s.legacy.length ? '<p class="small muted" style="margin:8px 0 0">번호가 없는 저장은 불러오면 빈 슬롯으로 옮겨집니다.</p>' : ''}</details>` : ''}`;
   }

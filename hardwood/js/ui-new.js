@@ -17,7 +17,7 @@
   // 바로 고르기
   const QUICK = [[2027, '지금'], [2017, '듀란트의 워리어스'], [2016, '73승 워리어스'], [2013, '히트 빅3'], [2008, '빅3 셀틱스'], [2004, '르브론의 데뷔'], [2000, '샤크와 코비'], [1996, '72승 불스'], [1992, '드림팀의 해'], [1985, '조던의 데뷔'], [1980, '매직과 버드의 데뷔'], [1978, '첫 시즌']];
 
-  App.newSel = App.newSel || { year: null, abbr: null, name: '', prog: 'real', roster: 'latest', conf: 'all', sort: 'name' };
+  App.newSel = App.newSel || { mode: 'normal', nick: '', year: null, abbr: null, name: '', prog: 'real', roster: 'latest', conf: 'all', sort: 'name' };
 
   // 시작할 리그: 시즌·로스터마다 하나만 만들어 두고, 게임을 시작할 때 꺼내 쓴다
   let base = null;
@@ -68,6 +68,7 @@
       <div class="small muted">${hurt.length ? `부상 ${hurt.map(p => esc(p.name)).join(', ')} · ` : ''}앞으로 4년 지명권: 1라운드 ${pk(1)}장, 2라운드 ${pk(2)}장</div></div>`;
   }
   const options = sel => `<div class="ngo">
+      <label class="ngo-n ngo-nick" ${sel.mode === 'rank' ? '' : 'hidden'}><span>닉네임</span><input type="text" maxlength="12" value="${esc(sel.nick)}" placeholder="채팅방에서 쓸 이름" data-input="newNick" autocomplete="off"></label>
       <label class="ngo-n"><span>감독 이름</span><input type="text" maxlength="20" value="${esc(sel.name)}" placeholder="감독" data-input="newName" autocomplete="off"></label>
       <div class="ngo-p" role="radiogroup" aria-label="선수 성장 방식"><span>선수 성장</span>
         <label class="opt"><input type="radio" name="prog" value="real" ${sel.prog === 'real' ? 'checked' : ''} data-change="newProg"><span><b>실제 커리어 따라가기</b><span class="small muted">실존 선수가 현실의 성장·노쇠 곡선을 따릅니다. 앞으로의 드래프트에도 실제 선수가 나옵니다.</span></span></label>
@@ -88,7 +89,7 @@
     return `<div class="title"><header class="th"><div class="thw"><div class="ball"></div><div class="tht"><h1>하드우드 매니저</h1><p>${U.seasonLabel(d.first)}부터 ${U.seasonLabel(d.last)}까지, 실제 NBA 기록으로 시작하는 농구 감독 게임</p></div>${App.themeBtn()}</div></header>
       <div class="wrap">
       <div id="saves"></div>
-      <section class="card ng"><h2>${I('ball')}새 게임</h2>
+      <section class="card ng"><h2>${I('ball')}새 게임</h2>${App.modePick(sel)}
         <div class="ng-g"><div class="ng-l"><div class="ng-top">
           <label class="ng-y"><span>시작 시즌</span><select data-change="newYear">${years.map(y => `<option value="${y}" ${y === sel.year ? 'selected' : ''}>${U.seasonLabel(y)}${NOTES[y] ? ' — ' + NOTES[y] : ''}</option>`).join('')}</select></label>
           <div class="chips ng-q" aria-label="바로 고르기">${QUICK.filter(q => q[0] >= d.first && q[0] <= d.last).map(([y, l]) => `<button class="${y === sel.year ? 'on' : ''}" aria-pressed="${y === sel.year}" data-act="newQuick" data-y="${y}">${U.seasonLabel(y)} <span>${l}</span></button>`).join('')}</div>
@@ -145,6 +146,7 @@
       G.userTid = G.teams.find(t => t.abbr === sel.abbr).tid;
       G.manager.name = (sel.name || '').trim() || '감독'; G.settings.prog = sel.prog;
       Season.setupSeason(G, true);
+      if (sel.mode === 'rank') HM.Rank.start(G, { nick: sel.nick || sel.name });
       Season.welcome(G);
       Season.scanFA(G);
       G.saveId = HM.Store.slotId(n);
@@ -154,7 +156,7 @@
       await App.save(true, true);
     } catch (e) { console.error(e); base = null; App.busy(false); App.toast('리그를 만들지 못했습니다: ' + e.message, 5000); return; }
     App.busy(false);
-    App.go('#/inbox');
+    App.go(sel.mode === 'rank' ? '#/rank' : '#/inbox'); if (sel.mode === 'rank') App.rankIntro();
   };
   // 불러오기·지우기는 ui-saves.js
   A.importSave = el => {

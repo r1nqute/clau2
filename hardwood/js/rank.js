@@ -362,7 +362,7 @@
       }
       const b = LV[m.lv].rp; m.rp = Math.round(m.rp * 0.6 + (b[0] + b[1]) / 2 * 0.4);
     }
-    if (T) T.rivals(G);
+    if (T) { T.rivals(G); T.tidy(G); }
   }
   // 시즌 중에도 연패에 지친 감독이 한두 명 나간다
   function daily(G) {

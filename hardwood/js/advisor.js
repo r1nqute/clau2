@@ -349,6 +349,16 @@
     const hold = () => { my.holdUntil = game.elapsed + 150; };
     const swap = (outR, inR) => () => { const court = my.court.map(r => r === outR ? inR : r); game.setCourt(my, court); hold(); };
     const late = q >= 4 && clock <= 300;
+    // 상대가 지금 쓰는 전술에 맞받아칠 때의 이득(100포제션당 점수). 오늘 뛰는 선수들의 평균으로 센다
+    const TB = game.env.lgT || Sim.TACB, prof = t => { const ps = t.roster.filter(r => !r.out).map(r => r.p), mn = {}; for (const r of t.roster) if (!r.out) mn[r.p.pid] = late && r.onCourt ? 40 : r.target; return [Sim.profile(ps, mn)]; }, mp = prof(my), opp = prof(op);
+    const offAt = f => Sim.tacticTermFor(mp, opp, { focus: f, reb: my.tac.reb }, op.tac, TB), defAt = d => -Sim.tacticTermFor(opp, mp, op.tac, { def: d, reb: my.tac.reb }, TB) - (d === 'press' ? 0.35 : 0);
+    const offGain = f => offAt(f) - offAt(my.tac.focus), defGain = d => defAt(d) - defAt(my.tac.def), bestOf = (ks, f) => ks.map(k => [k, f(k)]).sort((a, b) => b[1] - a[1])[0];
+    const WHY_D = { zone: '상대 수비가 지역 방어입니다', press: '상대가 전면 압박을 합니다', man: '상대 수비가 대인 방어입니다' }, WHY_O = { in: '상대가 골밑을 노립니다', out: '상대가 외곽·3점으로 나옵니다', motion: '상대가 공을 돌리며 공격합니다', star: '상대가 에이스에게 공을 몰아줍니다', bal: '상대 공격이 한쪽으로 치우치지 않습니다' };
+    if (game.elapsed >= 120 && !(q >= 4 && clock < 60)) {
+      const o = bestOf(Object.keys(TXT.focus), offGain), d = bestOf(Object.keys(TXT.def), defGain);
+      if (o[1] >= 0.7) tips.push({ id: `of-${op.tac.def}-${o[0]}`, pri: 6.4 + Math.min(1, o[1] / 3), kind: 'tac', txt: `${WHY_D[op.tac.def]}. 공격을 ${U.josa(TXT.focus[o[0]], '으로/로')} 바꾸면 100번 공격에 약 ${o[1].toFixed(1)}점 이득입니다.`, act: setTac('focus', o[0]) });
+      if (d[1] >= 0.7) tips.push({ id: `df-${op.tac.focus}-${d[0]}`, pri: 6.3 + Math.min(1, d[1] / 3), kind: 'tac', txt: `${WHY_O[op.tac.focus]}. 수비를 ${U.josa(TXT.def[d[0]], '으로/로')} 바꾸면 100번 수비에 약 ${d[1].toFixed(1)}점을 덜 줍니다.`, act: setTac('def', d[0]) });
+    }
     // 클로징 라인업
     if (q >= 4 && clock <= 240 && Math.abs(margin) <= 8) {
       const best = my.roster.filter(r => !r.out).sort((a, b) => b.p.ovr - a.p.ovr).slice(0, 5);
@@ -356,12 +366,12 @@
       if (missing.length && missing.every(r => r.energy > 0.5)) tips.push({ id: 'close', pri: 10, kind: 'sub', txt: `접전 막판입니다. 최고 다섯 명(${best.map(r => r.nm).join(', ')})으로 마무리하세요.`, act: () => { game.setCourt(my, best); my.holdUntil = game.elapsed + 600; } });
     }
     // 추격 / 굳히기
-    if (q >= 4 && clock <= 420 && margin <= -9 && margin >= -22 && (my.tac.pace !== 2 || my.tac.def !== 'press')) tips.push({ id: 'chase', pri: 9, kind: 'tac', txt: `${-margin}점 차 추격 중입니다. 템포를 올리고 전면 압박으로 공을 빼앗으세요.`, act: () => { my.tac.pace = 2; my.tac.def = 'press'; } });
+    if (q >= 4 && clock <= 420 && margin <= -9 && margin >= -22 && (my.tac.pace !== 2 || my.tac.def !== 'press') && defGain('press') > -0.8) tips.push({ id: 'chase', pri: 9, kind: 'tac', txt: `${-margin}점 차 추격 중입니다. 템포를 올리고 전면 압박으로 공을 빼앗으세요.`, act: () => { my.tac.pace = 2; my.tac.def = 'press'; } });
     if (q >= 4 && clock <= 300 && margin >= 18 && my.court.some(r => r.target >= 28)) {
       const bench = my.roster.filter(r => !r.out && r.target < 26).sort((a, b) => b.energy - a.energy).slice(0, 5);
       if (bench.length === 5) tips.push({ id: 'rest', pri: 6, kind: 'sub', txt: `${margin}점 차 — 승부가 기울었습니다. 주전을 쉬게 해 부상 위험을 줄이세요.`, act: () => { game.setCourt(my, bench); my.holdUntil = game.elapsed + 600; } });
     }
-    if (q >= 4 && clock <= 300 && margin >= 6 && margin < 18 && my.tac.def === 'press') tips.push({ id: 'unpress', pri: 7, kind: 'tac', txt: '앞서고 있습니다. 압박을 풀고 대인 방어로 실점을 줄이세요.', act: setTac('def', 'man') });
+    if (q >= 4 && clock <= 300 && margin >= 6 && margin < 18 && my.tac.def === 'press' && defGain('man') > -0.8) tips.push({ id: 'unpress', pri: 7, kind: 'tac', txt: '앞서고 있습니다. 압박을 풀고 대인 방어로 실점을 줄이세요.', act: setTac('def', 'man') });
     // 상대가 몰아치면 작전 시간
     const run = game.run;
     if (run && run.side === 1 - side && run.pts >= 8 && game.timeoutsLeft(side) > 0) tips.push({ id: 'time' + Math.floor(game.elapsed / 240), pri: 8.5, kind: 'time', txt: `상대가 ${run.pts}-0으로 몰아칩니다. 작전 시간을 불러 흐름을 끊으세요(${game.timeoutsLeft(side)}번 남음).`, act: () => game.timeout(side) });
@@ -374,21 +384,22 @@
       const lim = q <= 2 ? q + 1 : q === 3 ? 4 : 5;
       if (r.fouls >= lim && !(q >= 4 && clock < 360) && r.fouls < 6) {
         const sub = bestSub(my, r);
-        if (sub) tips.push({ id: 'foul' + r.p.pid, pri: 8, kind: 'sub', txt: `${r.nm} 파울 트러블(${r.fouls}반칙) — 벤치에서 아끼세요.`, act: swap(r, sub) });
+        // 벤치와 실력 차가 크면 한 개 더 참는 편이 낫다(에이스를 너무 일찍 빼면 오히려 손해)
+        if (sub && (sub.p.ovr >= r.p.ovr - 3 || r.fouls > lim)) tips.push({ id: 'foul' + r.p.pid, pri: 8, kind: 'sub', txt: `${r.nm} 파울 트러블(${r.fouls}반칙) — 벤치에서 아끼세요.`, act: swap(r, sub) });
       }
     }
     // 상대 슈팅
-    if (os.tpa >= 8 && os.tpm / os.tpa >= 0.45 && my.tac.def === 'zone') tips.push({ id: 'zone3', pri: 8, kind: 'tac', txt: `상대가 3점을 ${os.tpm}/${os.tpa}로 터뜨립니다. 지역 방어를 풀고 대인 방어로 바꾸세요.`, act: setTac('def', 'man') });
-    const oppPaint = op.st.pitp, TB = game.env.lgT || Sim.TACB, myIdef = U.avg(my.court.map(r => r.p.a.idef)), oppTp = U.avg(op.court.map(r => r.p.a.tp));
-    if (my.tac.def === 'man' && oppPaint >= 14 + q * 6 && oppTp < TB.tp && myIdef >= TB.idef && op.tac.focus !== 'out') tips.push({ id: 'zonein', pri: 6, kind: 'tac', txt: `상대가 골밑에서 ${oppPaint}점을 넣었고 외곽은 약합니다. 지역 방어로 페인트존을 잠그세요.`, act: setTac('def', 'zone') });
+    if (os.tpa >= 8 && os.tpm / os.tpa >= 0.45 && my.tac.def === 'zone' && defGain('man') > -0.4) tips.push({ id: 'zone3', pri: 8, kind: 'tac', txt: `상대가 3점을 ${os.tpm}/${os.tpa}로 터뜨립니다. 지역 방어를 풀고 대인 방어로 바꾸세요.`, act: setTac('def', 'man') });
+    const oppPaint = op.st.pitp, myIdef = U.avg(my.court.map(r => r.p.a.idef)), oppTp = U.avg(op.court.map(r => r.p.a.tp));
+    if (my.tac.def === 'man' && oppPaint >= 14 + q * 6 && oppTp < TB.tp && myIdef >= TB.idef && defGain('zone') > -0.2 && defGain('zone') < 0.7) tips.push({ id: 'zonein', pri: 6, kind: 'tac', txt: `상대가 골밑에서 ${oppPaint}점을 넣었고 외곽은 약합니다. 지역 방어로 페인트존을 잠그세요.`, act: setTac('def', 'zone') });
     // 우리 공격
-    if (ms.tpa >= 10 && ms.tpm / ms.tpa < 0.27 && my.tac.focus === 'out') tips.push({ id: 'cold', pri: 6, kind: 'tac', txt: `3점이 ${ms.tpm}/${ms.tpa}로 안 들어갑니다. 골밑 공략으로 바꿔 보세요.`, act: setTac('focus', 'in') });
+    if (ms.tpa >= 10 && ms.tpm / ms.tpa < 0.27 && my.tac.focus === 'out' && offGain('in') > -0.3) tips.push({ id: 'cold', pri: 6, kind: 'tac', txt: `3점이 ${ms.tpm}/${ms.tpa}로 안 들어갑니다. 골밑 공략으로 바꿔 보세요.`, act: setTac('focus', 'in') });
     const tovLim = q <= 2 ? 9 : q === 3 ? 13 : 17;
     if (ms.tov >= tovLim && my.tac.pace !== 0) tips.push({ id: 'tov', pri: 6, kind: 'tac', txt: `턴오버가 ${ms.tov}개입니다${op.tac.def === 'press' ? '(상대 전면 압박)' : ''}. 템포를 늦추고 공을 소중히 다루세요.`, act: setTac('pace', 0) });
     if (os.orb - ms.orb >= 6 && my.tac.reb === 'crash') tips.push({ id: 'reb', pri: 5, kind: 'tac', txt: `공격 리바운드를 ${os.orb}개 내줬습니다. 공격 리바운드 가담을 멈추고 수비 리바운드에 집중하세요.`, act: setTac('reb', 'bal') });
     const big = my.roster.filter(r => !r.onCourt && !r.out && r.energy > 0.8 && r.target > 0).sort((a, b) => b.p.a.drb - a.p.a.drb)[0];
     const weakReb = my.court.slice().sort((a, b) => a.p.a.drb - b.p.a.drb)[0];
-    if (os.orb - ms.orb >= 7 && big && weakReb && big.p.a.drb > weakReb.p.a.drb + 15 && !late) tips.push({ id: 'rebsub' + big.p.pid, pri: 5, kind: 'sub', txt: `리바운드 싸움에서 밀립니다(${ms.orb + ms.drb}-${os.orb + os.drb}). ${big.nm}를 넣어 골밑을 보강하세요.`, act: swap(weakReb, big) });
+    if (os.orb - ms.orb >= 7 && big && weakReb && big.p.a.drb > weakReb.p.a.drb + 15 && big.p.ovr > weakReb.p.ovr - 2 && !late) tips.push({ id: 'rebsub' + big.p.pid, pri: 5, kind: 'sub', txt: `리바운드 싸움에서 밀립니다(${ms.orb + ms.drb}-${os.orb + os.drb}). ${big.nm}를 넣어 골밑을 보강하세요.`, act: swap(weakReb, big) });
     return tips.sort((a, b) => b.pri - a.pri);
   }
   // 코치에게 맡긴 경우: 조언을 그대로 따른다(같은 조언은 한동안 반복하지 않는다)

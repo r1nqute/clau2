@@ -27,6 +27,8 @@
   App.pickName = k => `${k.season} ${k.round}라운드${k.slot ? ` ${k.slot}순위` : ''}${k.orig !== k.tid ? ` (${esc(G_().teams[k.orig].abbr)})` : ''}`;
   const pickProj = k => { const n = Math.round(AI.projectedPick(G_(), k)); return k.slot ? `${k.slot}순위 확정` : `예상 ${n}순위`; };
   App.pickProj = pickProj;
+  // 거래 상대를 부르는 말: 랭크 모드에서는 그 구단을 맡은 감독의 이름
+  App.dealer = tid => { const G = G_(), m = HM.Rank.mgr(G, tid); return m && m.lv !== undefined ? `${HM.Talk.full(m)} (${G.teams[tid].abbr})` : `${G.teams[tid].ko} 단장`; };
   const DIR = { contend: ['우승 도전', 'warn'], mid: ['중위권', ''], rebuild: ['리빌딩', 'info'] };
   const dirPill = t => `<span class="pill ${DIR[t.strategy][1]}">${DIR[t.strategy][0]}</span>`;
   // 트레이드를 할 수 있는 때인가 + 안내
@@ -63,7 +65,7 @@
       + ks.map(pickOf).filter(Boolean).map(k => `<div class="deal-i"><span><b>${App.pickName(k)}</b> <span class="small muted">${pickProj(k)}</span></span><button class="rowmenu" data-act="tradeDrop" data-key="${keyK}" data-id="${k.id}" aria-label="빼기">${I('close', 'sm')}</button></div>`).join('') || '<div class="faint small" style="padding:6px 0">표에서 골라 넣으세요</div>';
     let bar = '', verdict = '<p class="small muted" style="margin:0">주고받을 선수나 지명권을 고르면 상대의 반응과 규정 확인이 여기에 나옵니다.</p>', ready = false;
     if (any) {
-      const iss = AI.tradeIssues(G, o), errs = iss.map(e => e.msg), d = AI.tradeDelta(G, o, st.partner), need = d.gives * 1.06 + 0.15, ratio = need > 0 ? Math.min(1.3, d.gets / need) : 1;
+      const iss = AI.tradeIssues(G, o), errs = iss.map(e => e.msg), d = AI.tradeDelta(G, o, st.partner), need = d.gives * AI.needK(G, st.partner, me.tid) + 0.15, ratio = need > 0 ? Math.min(1.3, d.gets / need) : 1;
       const u = AI.tradeDelta(G, o, G.userTid), ug = u.gets - u.gives;
       ready = !errs.length;
       const mood = ratio >= 1 ? ['good', '받아들일 만한 조건입니다'] : ratio >= 0.85 ? ['warn', '조금만 더 얹으면 됩니다'] : ratio >= 0.5 ? ['bad', '한참 모자랍니다'] : ['bad', '관심을 보이지 않습니다'];
@@ -75,7 +77,7 @@
       mv.forEach(([p], i) => { p.tid = old[i]; });
       const n = t => L.roster(G, t.tid).length;
       const chg = (a, b) => { const v = b - a; return `${a.toFixed(1)} → <b class="${v > 0.05 ? 'goodtx' : v < -0.05 ? 'badtx' : ''}">${b.toFixed(1)}</b>`; };
-      verdict = `<h3>${esc(them.ko)} 단장의 반응</h3><div class="bar big"><i style="width:${Math.round(Math.min(1, ratio) * 100)}%;background:var(--${mood[0]})"></i></div><p class="${mood[0]}tx" style="margin:5px 0 10px"><b>${mood[1]}</b></p>
+      verdict = `<h3>${esc(App.dealer(them.tid))}의 반응</h3><div class="bar big"><i style="width:${Math.round(Math.min(1, ratio) * 100)}%;background:var(--${mood[0]})"></i></div><p class="${mood[0]}tx" style="margin:5px 0 10px"><b>${mood[1]}</b></p>
         ${errs.length ? errs.map(e => `<div class="chk no">${I('close', 'sm')}${esc(e)}</div>`).join('') : `<div class="chk ok">${I('check', 'sm')}연봉·현금·로스터 규정을 모두 지킵니다</div>`}${iss.some(e => e.tid === me.tid && (e.code === 'bud' || e.code === 'cash')) ? '<p class="small" style="margin:5px 0 0"><a class="lnk" href="#/finance/money">이사회에 예산을 더 요청하거나 옮기기 ›</a></p>' : ''}
         <table class="t dealt" style="margin-top:8px"><thead><tr><th></th><th class="r">${esc(me.abbr)}</th><th class="r">${esc(them.abbr)}</th></tr></thead><tbody>
           <tr><td class="muted">전력</td><td class="r">${chg(before[0], after[0])}</td><td class="r">${chg(before[1], after[1])}</td></tr>
@@ -90,7 +92,7 @@
       <hr>${verdict}
       <div class="dealb">${onlyMine ? `<button class="btn pri" data-act="shopOpen">${I('search')}여러 구단에 제안 돌리기</button>` : `<button class="btn pri" data-act="tradePropose" ${allowed && any && ready ? '' : 'disabled'}>제안하기</button>`}<button class="btn" data-act="tradeBalance" ${allowed && any ? '' : 'disabled'}>무엇을 원하는지 묻기</button></div></section>`;
     return `${allowed ? '' : `<div class="note warn" style="margin-bottom:10px">${I('warn', 'sm')} 트레이드 마감이 지났거나 포스트시즌 중입니다. 플레이오프가 끝나면(드래프트부터) 다시 할 수 있습니다. 미리 조건을 맞춰 볼 수는 있습니다.</div>`}
-      <div class="fbar"><label>상대 구단 <select data-change="tradePartner">${G.teams.filter(t => t.tid !== G.userTid).sort((a, b) => a.ko.localeCompare(b.ko, 'ko')).map(t => `<option value="${t.tid}" ${t.tid === st.partner ? 'selected' : ''}>${esc(t.ko)} (${L.rec(G, t.tid).w}-${L.rec(G, t.tid).l})</option>`).join('')}</select></label>${dirPill(them)}<a class="lnk small" href="#/team/${them.tid}">구단 정보 ›</a>
+      <div class="fbar"><label>상대 구단 <select data-change="tradePartner">${G.teams.filter(t => t.tid !== G.userTid).sort((a, b) => a.ko.localeCompare(b.ko, 'ko')).map(t => `<option value="${t.tid}" ${t.tid === st.partner ? 'selected' : ''}>${esc(t.ko)} (${L.rec(G, t.tid).w}-${L.rec(G, t.tid).l})</option>`).join('')}</select></label>${dirPill(them)}<a class="lnk small" href="#/team/${them.tid}">구단 정보 ›</a>${App.rankOn() ? `<span class="small">감독 ${App.nickLink(them.tid)}</span>` : ''}
         <span class="show-m">${App.seg('tradeSide', [['a', '우리 자산'], ['b', '상대 자산']], ps)}</span></div>
       <div class="tradeg">${side(me, st.mine, st.myPicks, 'mine', 'myPicks')}${mid}${side(them, st.theirs, st.theirPicks, 'theirs', 'theirPicks')}</div>
       <p class="note" style="margin-top:10px">${F.hasCap(cy) ? `캡을 넘는 팀은 ${F.matchTxt(cy, false).replace(/ 받을 수 있습니다$/, '')}만 받을 수 있습니다. 캡 여유나 트레이드 예외${cy >= 2025 ? ', 남은 미드레벨 예외' : ''}가 있으면 연봉을 맞추지 않아도 됩니다.` : F.matchTxt(cy) + '.'} 로스터는 15명을 넘을 수 없습니다. <a class="lnk" href="#/finance/rules">재정 규정 ›</a><br> 리빌딩 팀은 젊은 선수와 지명권을, 우승 도전 팀은 지금 잘하는 선수를 더 높게 칩니다. 우리 선수만 골라 <b>여러 구단에 제안 돌리기</b>를 누르면 어느 구단이 무엇을 내놓을지 한꺼번에 볼 수 있습니다.</p>${bar}`;
@@ -120,10 +122,9 @@
     const G = G_(), st = clean(), o = offerFrom(st), t = G.teams[st.partner];
     if (!App.tradeAllowed()) { App.toast('지금은 트레이드할 수 없습니다'); return; }
     const r = AI.aiAccepts(G, o, st.partner);
-    if (!r.ok) { App.modal('제안을 거절했습니다', `<p><b>${esc(t.ko)} 단장</b><br>${esc(r.why)}</p>`, '<button class="btn" data-act="closeModal">닫기</button><button class="btn pri" data-act="tradeBalance">무엇을 원하는지 묻기</button>'); return; }
+    if (!r.ok) { App.modal('제안을 거절했습니다', `<p><b>${esc(App.dealer(t.tid))}</b><br>${esc(App.rankOn() ? HM.Talk.line('no', HM.Rank.mgr(G, t.tid), HM.Talk.ctx(G, HM.Rank.mgr(G, t.tid), {})) : r.why)}${App.rankOn() ? `<br><span class="small muted">${esc(r.why)}</span>` : ''}</p>`, '<button class="btn" data-act="closeModal">닫기</button><button class="btn pri" data-act="tradeBalance">무엇을 원하는지 묻기</button>'); return; }
     const txt = Season.tradeText(G, o);
-    AI.execTrade(G, o);
-    Season.news(G, txt, { type: 'trade' });
+    Season.userTrade(G, o);
     Season.msg(G, `트레이드 성사: ${t.ko}`, txt, { type: 'offer', done: '성사된 트레이드입니다.' });
     App.ui.trade = blank(st.partner);
     App.closeModal();

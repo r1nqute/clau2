@@ -81,6 +81,7 @@
     if (App.modalOpen) { App.closeModal(); return; }
     if (menuOpen()) { document.getElementById('side').classList.remove('open'); return; }
     if (App.menuShown && App.menuShown()) { App.hideCard(); return; }
+    if (was && !st.hwLayer && App.useHash && location.hash !== '#/' + App.path()) return; // 뒤로 간 것이 아니라 링크를 눌러 다른 화면으로 간 것
     if (ghost || was) { ghost = false; try { history.back(); } catch (x) { /* 무시 */ } if (!st.hw) return; }
     if (!App.useHash && st.hw !== undefined) App.goState(st.hw);
   });

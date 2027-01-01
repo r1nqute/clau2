@@ -1242,6 +1242,7 @@
       if (G.phase === 'regular' && c.asSel <= G.date && G.date < U.addDays(d, -2)) c.asSel = U.addDays(G.date, 1);
     }
     for (const h of Object.values((G && G.history) || {})) if (h && h.awards && !h.awards.allDef) h.awards.allDef = [];
+    if (G) { G.news = G.news || []; if (G.mode === 'rank' && !(G.rank && G.rank.mgrs && G.rank.me)) { delete G.mode; delete G.rank; } }
     return G;
   }
 

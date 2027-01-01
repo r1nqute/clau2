@@ -149,7 +149,7 @@
     const G = App.G;
     HM.Charts.reset(); App.hideCard && App.hideCard();
     if (!G || App.route.name === 'title') {
-      App.clubColors(null);
+      App.clubColors(null); if (App.chatDock) App.chatDock();
       root.innerHTML = `<div id="main-title">${App.screens.title()}</div>`;
       App.afters.title && App.afters.title();
       return;

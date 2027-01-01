@@ -62,7 +62,7 @@
         <div class="mhead">${side(me, rm)}<div class="mv"><b>${g.neutral ? '중립' : home ? '홈' : '원정'}</b><span class="small muted">vs</span></div>${side(op, ro)}</div>
         <div class="mx-prob" title="두 팀 전력과 홈 이점으로 본 예상 승률"><b>${pct}%</b><i><u style="width:${pct}%"></u></i><b>${100 - pct}%</b><span>예상 승률</span></div>
         ${today ? `<div class="mx-go"><button class="btn" data-act="quickGame">${I('skip')}결과만 보기</button><button class="btn pri" data-act="liveGame">${I('play')}생중계로 지휘</button></div>` : ''}
-      </section>
+      </section>${App.rankMatch(g, op.tid)}
       <div class="cols tb"><div class="stack">
         ${App.panel('선발 맞대결', duel(me.tid, op.tid), { ic: 'users', cls: 'tight', r: '<span class="show-m">득점·리바·어시</span> <a class="lnk" href="#/tactics">주전 바꾸기 ›</a>' })}
         ${a && b ? App.panel('팀 비교', `<div class="cmps" style="margin-top:0">${App.cmpRow('득점', a.pts, b.pts)}${App.cmpRow('실점', a.opp, b.opp, undefined, true)}${App.cmpRow('야투율', a.fgp, b.fgp, v => v.toFixed(1) + '%')}${App.cmpRow('3점 성공률', a.tpp, b.tpp, v => v.toFixed(1) + '%')}${App.cmpRow('리바운드', a.reb, b.reb)}${App.cmpRow('어시스트', a.ast, b.ast)}</div>`, { ic: 'chart', r: '경기당' }) : ''}
@@ -106,7 +106,7 @@
     const inj = gm && gm.res.injuries ? gm.res.injuries.filter(x => G.players[x.pid] && G.players[x.pid].tid === my) : [];
     App.modal(win ? '승리' : '패배', `<div class="res ${win ? 'w' : 'l'}">
         ${board(g, `<b>${g.ot ? g.ot > 1 ? g.ot + '차 연장' : '연장' : '종료'}</b><span>${U.fmtDateShort(g.date)}</span>`)}
-        <div class="res-f">${facts.map(x => `<span>${x}</span>`).join('')}</div>
+        <div class="res-f">${facts.map(x => `<span>${x}</span>`).join('')}</div>${App.rankResult(g)}
         ${gm ? `<div class="res-g"><div>${App.quarterTable(gm)}${App.flowChart(gm, 130)}<h3>활약</h3>${App.gameStars(gm, 5)}</div>
           <div><h3>팀 비교</h3><div class="mhead" style="margin-bottom:4px"><div class="mt l">${App.tchip(G.teams[g.a])}</div><div class="mv"></div><div class="mt r">${App.tchip(G.teams[g.h])}</div></div>${App.gameCompare(gm, true)}
           ${inj.length ? `<h3>부상</h3><div class="small">${inj.map(x => `${App.plink(G.players[x.pid])} <span class="badtx">${esc(x.type || '')}${x.days ? ` · 약 ${x.days}일` : ''}</span>`).join('<br>')}</div>` : ''}
@@ -123,6 +123,7 @@
     if (!g) return;
     const game = Season.makeGame(G, g, true);
     App.live = { g, game, speed: G.settings.liveSpeed || 2, paused: false, side: g.h === G.userTid ? 0 : 1, shown: 0, finished: false, half: false, tab: 'court', box: App.isPhone() ? 'me' : 'op', feed: 'all', sub: null };
+    App.rankLive(App.live);
     App.go('#/live');
     setTimeout(() => App.resumeLive(), 300);
   };
@@ -185,7 +186,7 @@
     const p = (tabs, title, body, cls = '', r = '') => `<section class="card lvp ${tabs.split(' ').map(t => 'p-' + t).join(' ')} ${cls}">${title ? `<h2>${title}${r ? `<span class="r">${r}</span>` : ''}</h2>` : ''}${body}</section>`;
     const seg = (act, items, cur) => `<div class="seg" role="group">${items.map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" aria-pressed="${k === cur}" data-act="${act}" data-k="${k}">${l}</button>`).join('')}</div>`;
     return `<div class="lv" id="lv" data-tab="${lv.tab}">
-      <section class="lv-score" id="lv-score"></section>
+      <section class="lv-score" id="lv-score"></section>${lv.op ? '<div class="lv-op" id="lv-op"></div>' : ''}
       <div class="lv-tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" aria-selected="${k === lv.tab}" class="${k === lv.tab ? 'on' : ''}" data-act="lvTab" data-k="${k}">${l}</button>`).join('')}</div>
       <div class="lv-grid">
         <div class="lv-l">
@@ -290,7 +291,7 @@
     if (App.liveCourt) App.liveCourt();
     if (!lv || App.route.name !== 'live') return;
     const $ = id => document.getElementById(id), seen = id => { const e = $(id); return e && e.offsetParent !== null ? e : null; };
-    fill($('lv-score'), scoreHtml(lv));
+    fill($('lv-score'), scoreHtml(lv)); App.rankLiveTick(lv);
     const f = seen('lv-feed'); if (f) feedUpdate(f, lv);
     if (!force && App.liveHeld()) { clearTimeout(lv.later); lv.later = setTimeout(() => { if (App.live === lv) liveUpdate(); }, 120); return; }
     fill($('lv-ctrl'), barHtml(lv));

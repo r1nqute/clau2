@@ -56,24 +56,25 @@
 
   // ---------- 채팅방 ----------
   const ROOM = 200, DM = 60, CAP = [0, 5, 9, 15];
-  function store(G) { const R = G.rank; if (!R.chat) { R.chat = []; R.dm = {}; R.un = { room: 0 }; R.cm = 600; } if (!R.set) R.set = { talk: 2 }; if (!R.rv) { R.rv = []; R.hot = []; } return R; }
+  function store(G) { const R = G.rank; if (!R.chat) { R.chat = []; R.dm = {}; R.un = { room: 0 }; R.cm = 600; } if (!R.set) R.set = { talk: 2, lv: 1, ping: 1 }; if (!R.rv) { R.rv = []; R.hot = []; } return R; }
   // 하루 안에서 시각이 조금씩 흐르게 한다
-  function clock(G) { const R = store(G); if (R.cd !== G.date) { R.cd = G.date; R.cm = 1060 + U.randInt(0, 150); R.cn = 0; } R.cm = Math.min(1439, R.cm + U.randInt(1, 7)); return R.cm; }
+  function clock(G) { const R = store(G); if (R.cd !== G.date) { R.cd = G.date; R.cm = 1060 + U.randInt(0, 150); R.cn = 0; } R.cm = Math.min(1439, R.cm + (R.cm > 1320 ? U.randInt(0, 1) : U.randInt(1, 6))); return R.cm; }
+  const seq = R => R.ci = (R.ci || 0) + 1;
   // f: 보낸 이(0 나, -1 알림)
   function post(G, m, text, o = {}) {
     if (!text) return null; const R = store(G); if (!R.set.talk && m && m !== R.me && !o.force) return null;
-    const x = { d: G.date, h: clock(G), f: m ? m.id : -1, x: text }; if (o.k) x.k = o.k;
+    const x = { i: seq(R), d: G.date, h: clock(G), f: m ? m.id : -1, x: text }; if (o.to) x.to = o.to; // to: 이 감독의 쪽지로 가는 길을 붙인다
     R.chat.push(x); if (R.chat.length > ROOM) R.chat.splice(0, R.chat.length - ROOM);
-    R.cn = (R.cn || 0) + 1;
+    if (!o.live) R.cn = (R.cn || 0) + 1; // 화면을 보는 동안 오가는 잡담은 하루 몫에 넣지 않는다
     if (m !== R.me && !o.quiet) R.un.room = Math.min(99, (R.un.room || 0) + 1);
     return x;
   }
   const room = G => { const R = store(G); return (R.cd !== G.date ? 0 : R.cn || 0) < CAP[R.set.talk]; }; // 하루에 너무 많이 떠들지 않게
   const say = (G, m, key, c) => { if (m && m !== G.rank.me) { const [a, x] = L1(G, m, key, c); return post(G, a, x); } return null; };
   function dm(G, m, text, o = {}) {
-    if (!text) return null; const R = store(G), th = R.dm[m.id] = R.dm[m.id] || [], x = Object.assign({ d: G.date, h: clock(G), m: 0, x: text }, o);
+    if (!text) return null; const R = store(G), th = R.dm[m.id] = R.dm[m.id] || [], x = Object.assign({ i: seq(R), d: G.date, h: clock(G), m: 0, x: text }, o);
     th.push(x); if (th.length > DM) th.splice(0, th.length - DM);
-    if (!x.m) R.un[m.id] = (R.un[m.id] || 0) + 1;
+    if (!x.m) { R.un[m.id] = (R.un[m.id] || 0) + 1; R.lastDm = [m.id, x.i]; }
     return x;
   }
   const unread = G => { const R = store(G); return { room: R.un.room || 0, dm: U.sum(Object.keys(R.un).filter(k => k !== 'room').map(k => R.un[k])) }; };
@@ -166,6 +167,13 @@
     return null;
   }
   const postAll = (G, list) => { for (const [m, x] of list || []) post(G, m, x); };
+
+  // 명단 정리: 방에 남은 글이 가리키는 사람과 지금 감독만 남긴다
+  function tidy(G) {
+    const R = store(G), keep = new Set(Object.values(R.mgrs).map(m => m.id).concat(R.chat.map(x => x.f)));
+    for (const id of Object.keys(R.dm)) if (tidOf(G, +id) < 0) { const th = R.dm[id], last = th[th.length - 1]; if (!last || U.dayDiff(last.d, G.date) > 300) { delete R.dm[id]; delete R.un[id]; } else keep.add(+id); }
+    for (const id of Object.keys(R.who || {})) if (!keep.has(+id)) delete R.who[id];
+  }
 
   // ---------- 라이벌 ----------
   // 같은 디비전 안에서 앙숙 몇 쌍을 정한다. 만날 때마다 말이 오간다. 나에게도 한 명 붙는다
@@ -306,10 +314,24 @@
   };
   // 거래 카드는 늘 '상대가 a, 내가 b'로 맞춘다
   const flip = (G, o) => o.a === G.userTid ? { a: o.b, b: o.a, ap: o.bp, bp: o.ap, ak: o.bk, bk: o.ak, ac: o.bc || 0, bc: o.ac || 0 } : o;
+  // 내가 내줄 것을 사람처럼 단순하게 고른다: 선수 한두 명에 지명권 몇 장까지. 상대가 받아들이는 것 가운데 내가 잃는 값이 가장 작은 조건
+  function simple(G, tid, p, pk) {
+    const me = G.userTid, ps = L.roster(G, me).filter(x => x.contract), ks = AI.livePicks(G, me).sort((a, b) => Rank.fairPick(G, a) - Rank.fairPick(G, b)), v = new Map(ps.map(x => [x.pid, Math.max(0, Rank.fair(G, x))])), top = ps.slice().sort((a, b) => b.ovr - a.ovr)[0], need = p ? Rank.fair(G, p) : Rank.fairPick(G, pk), list = [];
+    const firsts = ks.filter(k => k.round === 1), seconds = ks.filter(k => k.round === 2), kset = [[], ...seconds.slice(0, 2).map(k => [k]), seconds.slice(0, 2), ...firsts.slice(0, 4).map(k => [k]), firsts.slice(0, 2), firsts.slice(0, 3)].filter((x, i, a) => a.findIndex(y => y.map(k => k.id).join() === x.map(k => k.id).join()) === i);
+    const pset = [[]].concat(ps.map(x => [x])); for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) pset.push([ps[i], ps[j]]);
+    for (const a of pset) for (const k of kset) {
+      if (!a.length && !k.length || a.length > 1 && k.length > 1) continue; const c = U.sum(a.map(x => v.get(x.pid))) + U.sum(k.map(x => Rank.fairPick(G, x))); if (c < need * 0.7 || c > need * 2.6 + 2) continue;
+      list.push([c + (a.length + k.length - 1) * 0.35 + (a.includes(top) && need < v.get(top.pid) * 0.85 ? 6 : 0), a, k]);
+    }
+    list.sort((a, b) => a[0] - b[0]);
+    for (const [, a, k] of list.slice(0, 260)) { const o = { a: me, b: tid, ap: a.map(x => x.pid), bp: p ? [p.pid] : [], ak: k.map(x => x.id), bk: pk ? [pk.id] : [] }; if (AI.aiAccepts(G, o, tid).ok) return o; }
+    return null;
+  }
   // 상대 선수(또는 지명권)를 달라고 했을 때: 그 감독이 받아들일 조건을 만들어 온다
   function askFor(G, tid, p, pk) {
     const m = G.rank.mgrs[tid], c = ctx(G, m, { p: pk ? `${pk.season} 1라운드 지명권` : sn(p) }), S = k => ({ x: line(k, m, c) }); if (!open(G)) return [S('rClosed')];
-    const o = AI.balance(G, { a: G.userTid, b: tid, ap: [], bp: p ? [p.pid] : [], ak: [], bk: pk ? [pk.id] : [] }, tid); if (!o) return [S('rNo')];
+    let o = simple(G, tid, p, pk); if (!o) { o = AI.balance(G, { a: G.userTid, b: tid, ap: [], bp: p ? [p.pid] : [], ak: [], bk: pk ? [pk.id] : [] }, tid); if (o && (o.bp.length > 3 || o.ap.length + o.ak.length > 4 || Rank.fairSide(G, o.ap, o.ak) - Rank.fairSide(G, o.bp, o.bk) > 2.5)) o = null; } // 너무 복잡하거나 크게 기우는 거래는 없던 일로
+    if (!o) return [S('rNo')];
     return ((m.burn || 0) > 0.1 ? [S('rBurn')] : []).concat(Object.assign(S('rAsk'), { o: flip(G, o) }));
   }
   // 내 선수를 내밀었을 때: 무엇을 줄 수 있는지
@@ -353,9 +375,9 @@
       const l = HM.Deals.shop(G, [mine.pid], []).filter(x => G.rank.mgrs[x.t.tid]).slice(0, 2); for (const x of l) { const m = G.rank.mgrs[x.t.tid]; out.push([m, line(pick(['wow', 'rWant']), m, { p: sn(mine), me: G.rank.me.nick }), [{ x: line('rGive', m, ctx(G, m, { p: sn(mine) })), o: flip(G, x.o) }]]); } if (out.length) return out;
     }
     if (RE.tip.test(t)) { const w = weakOf(G), s = others(G).filter(m => m.lv >= 2); if (w && s.length) add(pick(s), 'rTip', { weak: w.label, k: w.rank }); else add(a, 'rNoTip'); return out; }
-    for (const [k, r, r2] of [['hi', 'rHi'], ['gg', 'rGg'], ['thx', 'np'], ['taunt', 'rTaunt', 'lol'], ['praise', 'thx', 'ag'], ['laugh', 'lol'], ['sorry', 'rSorry'], ['food', 'tFood', 'ag'], ['tac', 'rTacX', 'lol']]) if (RE[k].test(t)) { add(a, r); if (b && coin(0.6)) add(b, r2 || r); return out; }
+    for (const [k, r, r2] of [['hi', 'rHi'], ['gg', 'rGg'], ['thx', 'np'], ['taunt', 'rTaunt', 'lol'], ['praise', 'thx', 'ag'], ['laugh', 'lol'], ['sorry', 'rSorry'], ['food', 'tFood', 'ag'], ['tac', 'rTacX', 'lol']]) if (RE[k].test(t)) { add(a, k === 'hi' && SAY[a.tone].hey ? 'hey' : r); if (b && coin(0.6)) add(b, r2 || r); return out; }
     if (coin(0.85)) add(a, 'rOdd'); if (b && coin(0.25)) add(b, pick(['ag', 'lol'])); return out;
   }
 
-  HM.Talk = { persona, full, byId, tidOf, online, nick2, TEAM: TAGS, TONE, MIX, line, ctx, post, dm, unread, chatter, TOPIC, rivals, isRv, hello, game, trade, tradeMe, sign, hurt, drafted, draftDay, playoffs, left, joined, levelUp, daily, offer, answered, reply, askFor, giveFor, roomReply, tacTxt, weakOf, store, findPlayer, skelKo, sounds, open, some, sn, factOf, flip };
+  HM.Talk = { persona, full, byId, tidOf, online, nick2, TEAM: TAGS, TONE, MIX, line, ctx, post, dm, unread, chatter, TOPIC, rivals, isRv, hello, game, trade, tradeMe, sign, hurt, drafted, draftDay, playoffs, left, joined, levelUp, tidy, daily, offer, answered, reply, askFor, giveFor, roomReply, tacTxt, weakOf, store, findPlayer, skelKo, sounds, open, some, sn, factOf, flip };
 })();

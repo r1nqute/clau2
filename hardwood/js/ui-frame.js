@@ -7,6 +7,10 @@
   // ---------- 메뉴 구성 ----------
   // 묶음 → 항목 {k, ic, t, subs:[[주소, 이름]]}  주소의 앞부분이 맞는 항목이 켜진다
   const MENU = [
+    ['AI 랭크', [ // 랭크 모드에서만 보인다
+      { ic: 'medal', t: '랭크', subs: [['rank', '로비'], ['rank/table', '랭킹'], ['rank/log', '내 전적']] },
+      { ic: 'chat', t: '감독 채팅', subs: [['chat', '감독 채팅']], badge: 'chat' },
+    ], 1],
     ['팀', [
       { ic: 'home', t: '홈', subs: [['home', '대시보드'], ['news', '리그 소식']] },
       { ic: 'mail', t: '받은 편지함', subs: [['inbox', '받은 편지함']], badge: 'inbox' },
@@ -32,13 +36,14 @@
       { ic: 'gear', t: '저장·설정', subs: [['settings', '저장'], ['settings/auto', '자동 진행'], ['settings/game', '화면·게임']] },
     ]],
   ];
-  const ITEMS = MENU.flatMap(g => g[1]);
+  const ranked = () => !!(App.rankOn && App.rankOn()), menu = () => MENU.filter(g => !g[2] || ranked());
+  const ITEMS = MENU.flatMap(g => g[1].map(it => { it.rk = g[2]; return it; })), items_ = () => ITEMS.filter(it => !it.rk || ranked());
   const shown = s => s[0] !== 'standings/cup' || !App.G || App.G.season >= 2024; // NBA컵은 2023-24 시즌에 생겼다
   App.path = () => [App.route.name, ...App.route.params].join('/');
   // 지금 주소에 맞는 메뉴 항목과 하위 탭
   function locate(path) {
     let best = null;
-    for (const it of ITEMS) {
+    for (const it of items_()) {
       for (const s of it.subs) if ((path === s[0] || path.startsWith(s[0] + '/')) && (!best || s[0].length > best.sub.length)) best = { it, sub: s[0] };
       for (const a of it.also || []) if (path === a || path.startsWith(a + '/')) best = best || { it, sub: '' };
     }
@@ -46,6 +51,7 @@
   }
   function badgeOf(k) {
     const G = App.G;
+    if (k === 'chat') return App.chatBadge();
     if (k === 'inbox') { const n = G.inbox.filter(m => !m.read).length; return n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''; }
     if (k === 'draft') return G.phase === 'draft' ? '<span class="badge">지금</span>' : '';
     if (k === 'finance') return G.phase === 'resign' ? '<span class="badge">재계약</span>' : '';
@@ -89,7 +95,7 @@
     app.classList.toggle('full', !!h.full); app.classList.toggle('inlive', !!h.live); // 경기 화면: 폰에서 아래 막대를 경기 단추로 바꾼다
     document.getElementById('side').innerHTML = `
       <a class="sclub" href="#/club" style="${App.tstyle(t)}" title="${esc(t.ko)}"><span class="tbadge" style="${App.tstyle(t)}">${esc(t.abbr)}</span><span class="meta"><b>${esc(t.ko)}</b><span>${r.w}승 ${r.l}패</span></span></a>
-      <div class="navs">${MENU.map(([g, items]) => `<div class="grp"><span>${g}</span></div>` + items.map(it => `<a href="#/${it.subs[0][0]}" class="${at && at.it === it ? 'on' : ''}" ${at && at.it === it ? 'aria-current="page"' : ''} title="${it.t}">${I(it.ic)}<span class="tx">${it.t}</span>${it.badge ? badgeOf(it.badge) : ''}</a>`).join('')).join('')}</div>
+      <div class="navs">${menu().map(([g, items]) => `<div class="grp"><span>${g}</span></div>` + items.map(it => `<a href="#/${it.subs[0][0]}" class="${at && at.it === it ? 'on' : ''}" ${at && at.it === it ? 'aria-current="page"' : ''} title="${it.t}">${I(it.ic)}<span class="tx">${it.t}</span>${it.badge ? badgeOf(it.badge) : ''}</a>`).join('')).join('')}</div>
       <button class="sfold" data-act="sideMini" title="${mini ? '메뉴 펼치기' : '메뉴 접기'}">${I(mini ? 'right' : 'left')}<span class="tx">메뉴 접기</span></button>`;
     // 제목 막대
     const sub = at && at.it.subs.find(s => s[0] === at.sub);
@@ -107,15 +113,15 @@
       ${App.themeBtn()}${h.live ? '' : contHtml()}`;
     // 하위 탭과 화면 단추
     const tabs = h.tabs || (at && at.it.subs.length > 1 ? at.it.subs.filter(shown) : []);
-    let cur = '';
-    for (const x of tabs) if ((path === x[0] || path.startsWith(x[0] + '/')) && x[0].length > cur.length) cur = x[0];
+    let cur = h.cur || '';
+    if (!cur) for (const x of tabs) if ((path === x[0] || path.startsWith(x[0] + '/')) && x[0].length > cur.length) cur = x[0];
     const sb = document.getElementById('sub');
     sb.innerHTML = (tabs.length ? `<nav class="stabs" aria-label="하위 화면">${tabs.map(x => `<a href="#/${x[0]}" class="${x[0] === cur ? 'on' : ''}">${esc(x[1])}${x[2] ? `<i>${x[2]}</i>` : ''}</a>`).join('')}</nav>` : '') + (h.acts ? `<div class="pacts">${h.acts}</div>` : '');
     sb.classList.toggle('empty', !tabs.length && !h.acts);
     const on = sb.querySelector('.stabs .on'), sc = on && on.parentNode; if (on && on.offsetLeft - sc.offsetLeft + on.offsetWidth > sc.clientWidth) sc.scrollLeft = on.offsetLeft - sc.offsetLeft - (sc.clientWidth - on.offsetWidth) / 2;
     // 휴대폰 아래 막대
-    const quick = [['home', 'home', '홈'], ['inbox', 'mail', '편지함'], ['squad', 'users', '선수단'], ['tactics', 'board', '전술']], me = App.route.name;
-    document.getElementById('bottombar').innerHTML = `<div class="quick">${quick.map(([k, ic, l]) => `<a href="#/${k}" class="${me === k ? 'on' : ''}">${I(ic)}<span>${l}</span>${k === 'inbox' ? badgeOf('inbox') : ''}</a>`).join('')}<button class="menu-b" data-act="menu">${I('menu')}<span>메뉴</span></button></div>${contHtml()}`;
+    const quick = [['home', 'home', '홈'], ranked() ? ['chat', 'chat', '채팅'] : ['inbox', 'mail', '편지함'], ['squad', 'users', '선수단'], ['tactics', 'board', '전술']], me = App.route.name;
+    document.getElementById('bottombar').innerHTML = `<div class="quick">${quick.map(([k, ic, l]) => `<a href="#/${k}" class="${me === k ? 'on' : ''}">${I(ic)}<span>${l}</span>${k === 'inbox' || k === 'chat' ? badgeOf(k) : ''}</a>`).join('')}<button class="menu-b" data-act="menu">${I('menu')}<span>메뉴</span></button></div>${contHtml()}`;
   };
 
   // ---------- 안쪽 선택 단추(정규/플레이오프 등) ----------
@@ -132,7 +138,7 @@
     const q = el.value.trim().toLowerCase();
     if (!q) { box.hidden = true; box.innerHTML = ''; return; }
     const G = App.G;
-    const pages = ITEMS.flatMap(it => it.subs.filter(shown).map(s => [it, s])).filter(([it, s]) => s[1].includes(q) || it.t.includes(q)).slice(0, 4);
+    const pages = items_().flatMap(it => it.subs.filter(shown).map(s => [it, s])).filter(([it, s]) => s[1].includes(q) || it.t.includes(q)).slice(0, 4);
     const teams = G.teams.filter(t => t.ko.toLowerCase().includes(q) || t.name.toLowerCase().includes(q) || t.abbr.toLowerCase() === q).slice(0, 4);
     const players = Object.values(G.players).filter(p => p.name.toLowerCase().includes(q))
       .sort((a, b) => ((a.tid < 0) - (b.tid < 0)) || ((a.tid === -3) - (b.tid === -3)) || b.ovr - a.ovr).slice(0, 8);

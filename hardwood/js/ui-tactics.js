@@ -10,8 +10,8 @@
 
   const TAC = {
     pace: [[0, '느리게', '하프코트에서 공을 오래 돌립니다. 체력 소모가 적습니다.'], [1, '보통', '균형 잡힌 템포.'], [2, '빠르게', '속공과 얼리 오펜스. 포제션이 늘고 체력 소모가 큽니다.']],
-    focus: [['bal', '균형', '선수 성향대로 고르게 공격합니다.'], ['in', '골밑 공략', '페인트존 공격을 늘립니다. 골밑 마무리가 좋아야 합니다.'], ['out', '외곽·3점', '3점 시도를 늘립니다. 슈터가 많아야 효과가 납니다.'], ['motion', '모션 오펜스', '공을 돌려 빈 선수를 찾습니다. 패스가 좋아야 합니다.'], ['star', '에이스 중심', '가장 뛰어난 선수에게 공격을 몰아줍니다.']],
-    def: [['man', '대인 방어', '기본 수비.'], ['zone', '지역 방어', '골밑을 지키고 3점을 내줍니다. 상대 슈터가 약할 때 좋습니다.'], ['press', '전면 압박', '턴오버를 노리지만 체력 소모가 크고, 볼핸들러가 좋은 팀에는 뚫립니다.']],
+    focus: [['bal', '균형', '선수 성향대로 고르게 공격합니다.'], ['in', '골밑 공략', '페인트존 공격을 늘립니다. 골밑 마무리가 좋아야 합니다. 대인 방어에 강하고 지역 방어에 막힙니다.'], ['out', '외곽·3점', '3점 시도를 늘립니다. 슈터가 많아야 효과가 납니다. 지역 방어에 강하고 대인 방어에 약합니다.'], ['motion', '모션 오펜스', '공을 돌려 빈 선수를 찾습니다. 패스가 좋아야 합니다. 전면 압박을 뚫고 대인 방어에는 약합니다.'], ['star', '에이스 중심', '가장 뛰어난 선수에게 공격을 몰아줍니다. 대인 방어에 강하고 압박과 지역 방어에 막힙니다.']],
+    def: [['man', '대인 방어', '기본 수비. 외곽과 모션을 잘 막고, 골밑 공략과 에이스 중심에는 약합니다.'], ['zone', '지역 방어', '골밑을 지키고 3점을 내줍니다. 골밑 공략을 막고 외곽·3점에는 약합니다.'], ['press', '전면 압박', '턴오버를 노리지만 체력 소모가 큽니다. 에이스 중심을 막고, 모션 오펜스와 좋은 볼핸들러에게는 뚫립니다.']],
     reb: [['bal', '보통', '상황에 맞춰 들어갑니다.'], ['crash', '공격 리바운드 가담', '두 번째 기회를 노리는 대신 상대 속공을 내줍니다.'], ['back', '백코트 우선', '공격 리바운드를 포기하고 상대 속공을 막습니다.']],
   };
   App.TAC = TAC;
@@ -85,15 +85,8 @@
   const ORD = [['u', '공격 점유', '공을 얼마나 맡길지', ['줄이기', '보통', '늘리기']], ['t', '3점 슛', '3점을 얼마나 던질지', ['자제', '보통', '적극']], ['d', '돌파', '골밑으로 얼마나 파고들지', ['자제', '보통', '적극']]];
   const ordOf = (t, p) => Object.assign({ u: 0, t: 0, d: 0 }, (t.instr || {})[p.pid]);
   // 코치 추천: 공격력이 좋은 선수에게 공을 몰고, 슛·돌파는 잘하는 선수만 늘린다
-  function adviseOrders(G) {
-    const five = Adv.rotation(G, G.userTid).ps.slice(0, 9), out = {}, avgO = U.avg(five.map(p => p.o));
-    for (const p of five) {
-      const u = p.o > avgO + 2.2 ? 1 : p.o < avgO - 1.6 && p.t.usg > 0.16 ? -1 : 0, t = p.a.tp >= 74 ? 1 : p.a.tp <= 50 && p.t.r3 >= 0.2 ? -1 : 0, d = p.a.ins >= 74 ? 1 : p.a.ins <= 48 ? -1 : 0;
-      if (u || t || d) out[p.pid] = { u, t, d };
-    }
-    return out;
-  }
-  const ordEff = (G, ins) => Sim.instrTermFor(Lu.lineup(G).slots.filter(x => x != null).map(id => ({ p: G.players[id], ins: ins[id] || null })));
+  const adviseOrders = G => { const r = Adv.rotation(G, G.userTid), o = HM.Rank.orders(G, r.ps, r.minutes, true); return ordEff(G, o) > 0.03 ? o : {}; };
+  const ordEff = (G, ins) => Sim.instrTermFor(Lu.lineup(G).slots.filter(x => x != null).map(id => ({ p: G.players[id], ins: ins[id] || null })), L.tacBase(G));
   function orders() {
     const G = G_(), t = me(), ins = t.instr || {}, st = Lu.lineup(G).slots, rot = Adv.rotation(G, G.userTid), ps = App.ranked(G, G.userTid).sort((a, b) => (st.includes(b.pid) - st.includes(a.pid)) || (rot.minutes[b.pid] || 0) - (rot.minutes[a.pid] || 0));
     const now = ordEff(G, ins), adv = adviseOrders(G), best = ordEff(G, adv), n = ps.filter(p => { const o = ordOf(t, p); return o.u || o.t || o.d; }).length, ok = 'utd'.includes(App.ui.tabs.ordK || '-') ? App.ui.tabs.ordK : 'u';
