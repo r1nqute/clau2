@@ -296,7 +296,7 @@
   // 내 말의 뜻마다 어떤 대답을 하나(두 번째는 채팅방에서 옆 사람이 거드는 말). 뜻은 rank-hear.js가 가린다
   const KEY = {
     gg: ['rGg'], xmas: ['tXmas'], new: ['tNew'], fest: ['rFest'], night: ['rNight'], thx: ['np'], sorry: ['rSorry'], taunt: ['rTaunt', 'lol'], meet: ['rHi'], hi: ['rHi'], fight: ['rFight'], soft: ['rSoft', 'lol'], still: ['rStill', 'ag'], praise: ['thx', 'ag'],
-    cheer: ['cheer'], sad: ['cheer'], glad: ['envy', 'wow'], money: ['ag'], wow: ['lol', 'ag'], laugh: ['lol'], food: ['tFood', 'ag'], life: ['rLife'], yes: ['ag'], no: ['tease', 'lol'], hush: ['rHush'], ok: ['rOk'], keep: ['no'], ask: ['rDunno'],
+    cheer: ['cheer'], sad: ['cheer'], glad: ['envy', 'wow'], money: ['ag'], wow: ['lol', 'ag'], laugh: ['lol'], fun: ['ag', 'rStill'], food: ['tFood', 'ag'], life: ['rLife'], yes: ['ag'], no: ['tease', 'lol'], hush: ['rHush'], ok: ['rOk'], keep: ['no'], ask: ['rDunno'],
   };
   const TALKY = new Set(['', 'ask', 'praise', 'glad', 'sad', 'wow', 'laugh', 'no', 'yes', 'life', 'still', 'soft', 'rank', 'cheer', 'money', 'tip', 'top']); // 선수 이름과 함께 나오면 그 선수 이야기로 받는다
   // 거래 카드는 늘 '상대가 a, 내가 b'로 맞춘다
