@@ -257,6 +257,13 @@
     if (e.key === 'Escape' && App.modalOpen) App.closeModal();
   });
   App.acts.tab = el => { App.ui.tabs[el.dataset.group] = el.dataset.tab; App.rerender(); };
+  // 글을 써서 보내는 칸(채팅·댓글). 링크로 열면 틀 안이라 브라우저가 폼 제출을 막을 수 있어서, 제출이 아니라 단추의 click으로 받는다.
+  // 글자판의 보내기(엔터)도 브라우저가 이 단추의 click으로 바꿔 주고, 한글을 조합하는 중의 엔터는 알아서 거른다
+  App.onSend = (sel, fn) => {
+    const run = (e, f) => { if (!f || e.defaultPrevented) return; e.preventDefault(); fn(f, f.querySelector('input')); };
+    document.addEventListener('click', e => { const b = e.target.closest(sel + ' button'); if (b) run(e, b.form); });
+    document.addEventListener('submit', e => run(e, e.target.closest(sel)));
+  };
 
   // ---------- 저장 ----------
   // 이 기기에는 바로, 클라우드에는 1분에 한 번 모아서(앱을 내리거나 닫을 때·직접 저장할 때는 바로) 올린다

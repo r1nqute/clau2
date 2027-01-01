@@ -127,7 +127,7 @@
   // 상대 감독이 경기를 보며 한마디씩 한다. 전술을 바꾸면 눈치챌 수 있게 알린다
   const QUICK = ['잘 부탁드려요', '나이스', '와 이건 좀', 'ㅋㅋㅋ', '아직 안 끝났습니다', 'ㅅㄱㅅㄱ'];
   App.rankLive = lv => {
-    if (!on()) return; const G = App.G, op = lv.side ? lv.g.h : lv.g.a, m = Rank.mgr(G, op); if (!m) return; lv.op = { m, tid: op, list: [], busy: 0, at: 0, n: 0, run: 0, key: {} };
+    if (!on()) return; const G = App.G, op = lv.side ? lv.g.h : lv.g.a, m = Rank.mgr(G, op); if (!m) return; lv.op = { m, tid: op, list: [], q: [], busy: 0, at: 0, n: 0, run: 0, key: {} };
     lv.game.onBrain = (side, ch, tac) => {
       if (side === lv.side || lv.finished) return; const txt = ch.map(k => k === 'focus' ? HM.Adv.TXT.focus[tac.focus] : HM.Adv.TXT.def[tac.def]).filter(Boolean); if (!txt.length) return;
       lv.game.say(side, `상대 전술 변화: ${txt.join(', ')}`, 'coach'); if (Math.random() < 0.75) speak(lv, 'lTac', { tac: txt[txt.length - 1] }, 1);
@@ -138,7 +138,12 @@
     const o = lv.op, now = performance.now(); if (!o || App.live !== lv || !R_().set.talk || !force && (now - o.at < 14000 || o.n >= 12)) return;
     o.at = now; o.n++; say(lv, Talk.line(key, o.m, Talk.ctx(App.G, o.m, c || {})));
   }
-  function say(lv, x) { const o = lv.op; if (!x) return; o.busy = 1; draw(lv); setTimeout(() => { if (App.live !== lv) return; o.busy = 0; o.list.push([0, x]); o.nu = 1; draw(lv); }, U.clamp(500 + x.length * 40, 700, 2200)); }
+  // 상대는 한 번에 한 마디씩 쓴다. 쓰는 중에 할 말이 또 생기면 뒤에 줄을 세운다
+  function say(lv, x) { if (!x) return; lv.op.q.push(x); if (!lv.op.busy) type(lv); }
+  function type(lv) {
+    const o = lv.op, x = o.q.shift(); if (!x) return; o.busy = 1; draw(lv);
+    setTimeout(() => { if (App.live !== lv) return; o.busy = 0; o.list.push([0, x]); o.nu = 1; draw(lv); type(lv); }, U.clamp(500 + x.length * 40, 700, 2200));
+  }
   App.rankLiveTick = lv => {
     const o = lv && lv.op, g = lv && lv.game; if (!o || lv.finished) return; const me = lv.side, mg = g.score[1 - me] - g.score[me], rn = g.run;
     if (g.q === 3 && !o.key.half) { o.key.half = 1; speak(lv, mg >= 0 ? 'lHalfW' : 'lHalfL', { k: Math.abs(mg) }, 1); }
@@ -154,8 +159,8 @@
   App.rankLiveDraw = draw;
   A.lvTalk = () => { const o = App.live.op; o.open = !o.open; draw(App.live); };
   A.lvSay = el => {
-    const lv = App.live, o = lv.op, x = el.dataset.x; if (o.busy) return; o.list.push([1, x]); draw(lv);
-    setTimeout(() => { if (App.live !== lv) return; const r = Talk.reply(App.G, o.tid, x).filter(y => !y.o)[0]; if (r) say(lv, r.x); }, 500);
+    const lv = App.live, o = lv.op, x = el.dataset.x; o.list.push([1, x]); draw(lv); clearTimeout(o.ans); // 잇달아 누르면 마지막 말에 답한다
+    o.ans = setTimeout(() => { if (App.live !== lv) return; const r = Talk.reply(App.G, o.tid, x, 1)[0]; if (r) say(lv, r.x); }, 500);
   };
 
   // ---------- 경기 뒤 ----------

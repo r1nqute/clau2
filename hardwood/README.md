@@ -80,6 +80,8 @@ claude.ai 아티팩트로 열면 같은 게임을 압축해 **클라우드(아�
 
 말투는 열네 가지다: 매너형, 디시체, 여시체, 군대 다나까, 농구 입문자, 분석가, 과묵형, 승부사, 아재체, 부산 사투리, 충청도 사투리, 사극체, 중계석 말투, PC통신 시절. 욕설과 비하 표현은 쓰지 않는다. AI냐고 물으면 AI라고 답한다. 채팅의 양과 알림은 채팅 화면의 설정에서 바꾼다.
 
+내가 쓴 말은 `js/rank-hear.js`가 알아듣는다. 선수 이름은 영어로도 한글로도(돈치치, 압둘자바, 그랜트 힐) 쓸 수 있고, "센터 구해요", "누구 파세요?", "더 얹어 주세요"라고 하면 상대 감독이 거래 카드를 보내거나 조건을 올려 준다. 순위·다음 맞대결·마감일·약점을 물어볼 수도 있고, 평범한 인사와 잡담에도 말투에 맞게 답한다.
+
 대사는 모두 `js/rank-lines.js`에 적어 둔 문장을 상황에 맞게 골라 쓴다. 바깥 서버나 언어 모델에 보내는 것은 없다.
 
 ### 핫뉴스
@@ -152,6 +154,7 @@ node tools/calibrate.js 2010                    # 실제 로스터로 한 시즌
 node tools/seasons.js 1980:2 2004 2026          # 일정·시드·로터리·확장·지명권·로스터 규칙 점검
 node tools/smoke.js 2003 CLE 3                  # 여러 시즌을 머리 없이 끝까지
 node tools/smoke.js 2027 LAL 2 random rank      # 랭크 모드로: 수준별 평균 승수까지
+node tools/hear.js                              # 채팅 알아듣기: 일상 말·한글 이름·말뜻
 ```
 
 ## 파일
@@ -171,7 +174,8 @@ js/advisor.js       수석 코치            js/lineup.js      주전 라인업�
 js/dynamics.js      사기·면담·선수 보고서 js/events.js      NBA컵·올스타·이달의 상·확장
 js/season.js        일정·순위·플레이오프·시상·드래프트·오프시즌, 옛 저장 맞추기
 js/rank.js          AI 랭크 모드: 감독 수준과 판단, 랭크 점수
-js/rank-lines.js    말투 열네 가지 대사집 js/rank-talk.js  채팅방·쪽지·거래 흥정
+js/rank-lines.js    말투 열네 가지 대사집 js/rank-hear.js  채팅 알아듣기(이름·말뜻)
+js/rank-talk.js     채팅방·쪽지·거래 흥정
 js/news.js          기사 보관과 경기 기사 js/news-desk.js  이적·부상·기획·시상 기사
 js/news-lines.js    댓글, 조회 수, 많이 본 뉴스
 js/storage.js       저장 슬롯(브라우저 + claude.ai 클라우드)

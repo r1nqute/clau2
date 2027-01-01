@@ -102,9 +102,8 @@
   }
   const redo = a => { const e = document.getElementById('nwcs'); if (e) e.innerHTML = comments(a); };
   A.nwLike = el => { const k = el.dataset.k, lk = App.ui.nwLk, a = Press.find(G_(), k.split('-')[0]); lk[k] = !lk[k]; if (a) redo(a); const b = document.querySelector(`#nwcs [data-k="${k}"]`); if (b) b.focus({ preventScroll: true }); };
-  document.addEventListener('submit', e => {
-    const f = e.target.closest('form[data-nw]'); if (!f) return; e.preventDefault();
-    const a = Press.find(G_(), f.dataset.nw), i = f.querySelector('input'); if (!a || !Press.write(G_(), a, i.value)) return;
+  App.onSend('form[data-nw]', (f, i) => {
+    const a = Press.find(G_(), f.dataset.nw); if (!a || !Press.write(G_(), a, i.value)) return;
     redo(a); App.dirty(); if (!App.phone()) { const n = document.querySelector('#nwcs input'); if (n) n.focus({ preventScroll: true }); }
   });
   // 랭크 모드: 기사를 채팅방에 올리면 다른 감독들이 한마디씩 한다

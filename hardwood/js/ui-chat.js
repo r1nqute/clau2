@@ -25,7 +25,7 @@
     const G = App.G, o = m.o, pl = ids => ids.map(x => G.players[x]).filter(Boolean).map(p => `<li>${App.ovr(p.ovr)}<span>${App.plink(p, p.name.length > 14 ? HM.Sim.shortName(p.name) : undefined)}<i>${p.pos} · ${App.age(p)}세${p.contract ? ' · ' + U.money(p.contract.amt) : ''}</i></span></li>`).join(''), pk = ids => ids.map(x => G.picks.find(k => k.id === x)).filter(Boolean).map(k => `<li>${I('cap')}<span>${App.pickName(k)}<i>${App.pickProj(k)}</i></span></li>`).join(''), cash = v => v ? `<li>${I('coin')}<span>현금 ${U.money(v)}</span></li>` : '';
     const side = (t, ps, ks, c) => `<div><b>${t}</b><ul>${pl(ps) + pk(ks) + cash(c) || '<li><i></i><span class="muted">없음</span></li>'}</ul></div>`;
     let judge = ''; if (!m.done && !(App.offerProblem(o) || {}).gone) { const v = AI.tradeDelta(G, o, G.userTid), d = v.gets - v.gives; judge = `<p class="small muted">수석 코치: ${d > 1.2 ? '우리에게 이득입니다.' : d > -0.8 ? '주고받는 것이 비슷합니다.' : '우리가 손해로 보입니다.'}</p>`; }
-    return `<div class="cm-o">${side('받는 것', o.ap, o.ak, o.ac)}${side('주는 것', o.bp, o.bk, o.bc)}${judge}${m.done ? `<p class="small done">${esc(m.done)}</p>` : `<div class="row"><button class="btn sm pri" data-act="chatOk" data-id="${id}" data-i="${m.i}">수락</button><button class="btn sm" data-act="chatNo" data-id="${id}" data-i="${m.i}">거절</button><button class="btn sm" data-act="chatEdit" data-id="${id}" data-i="${m.i}">고쳐서 제안</button></div>`}</div>`;
+    return `<div class="cm-o">${side('받는 것', o.ap, o.ak, o.ac)}${side('주는 것', o.bp, o.bk, o.bc)}${judge}${m.done ? `<p class="small done">${esc(m.done)}</p>` : `<div class="row"><button class="btn sm pri" data-act="chatOk" data-id="${id}" data-i="${m.i}">수락</button><button class="btn sm" data-act="chatNo" data-id="${id}" data-i="${m.i}">거절</button>${(m.up || 0) < 2 ? `<button class="btn sm" data-act="chatMore" data-id="${id}" data-i="${m.i}">더 요구</button>` : ''}<button class="btn sm" data-act="chatEdit" data-id="${id}" data-i="${m.i}">고쳐서 제안</button></div>`}</div>`;
   }
   // 기사 카드
   const clip = m => m.n ? `<a class="cm-nw" href="#/news/${m.n[0]}">${I('news')}<span><i>하드우드 뉴스</i>${esc(m.n[1])}</span></a>` : '';
@@ -40,10 +40,13 @@
 
   // ---------- 그리기 ----------
   // 새 글만 아래에 덧붙인다. 위쪽을 읽고 있으면 자리를 지키고 단추로 알린다
+  const atEnd = (el, d) => el.scrollHeight - el.scrollTop - el.clientHeight < d;
+  const grow = window.ResizeObserver ? new ResizeObserver(es => { for (const { target: el } of es) if (el._end) el.scrollTop = el.scrollHeight; }) : null; // 글자판·아래 메뉴 때문에 높이가 바뀌어도 맨 아래를 보고 있었으면 그대로
   function paint(el, whole) {
-    const R = R_(), k = el.dataset.k, list = k === 'room' ? R.chat : R.dm[k] || [], first = whole || el._i === undefined, near = first || el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+    const R = R_(), k = el.dataset.k, list = k === 'room' ? R.chat : R.dm[k] || [], done = list.filter(m => m.done).length, first = whole || el._i === undefined || el._d !== done, near = whole || el._i === undefined || atEnd(el, 90), y = el.scrollTop;
+    if (el._i === undefined && grow) grow.observe(el); el._d = done; // 앞에 온 거래 카드가 닫혔으면 처음부터 다시 그린다
     const old = el.querySelector('.cm-t'); if (old) old.remove();
-    if (first) { el.innerHTML = list.length ? '' : `<div class="empty small">${k === 'room' ? '아직 조용합니다' : gone(k) ? '나눈 말이 없습니다' : '아직 나눈 말이 없습니다. 먼저 인사해 보세요'}</div>`; el._i = 0; }
+    if (first) { el.innerHTML = list.length ? '' : `<div class="empty small">${k === 'room' ? '아직 조용합니다' : gone(k) ? '나눈 말이 없습니다' : '아직 나눈 말이 없습니다. 인사를 건네거나, 선수 이름이나 포지션을 대고 거래를 물어보세요'}</div>`; el._i = 0; }
     const from = list.findIndex(m => m.i > el._i);
     if (from >= 0) {
       const em = el.querySelector(':scope > .empty'); if (em) em.remove();
@@ -51,11 +54,11 @@
       while (el.childElementCount > 300) el.firstElementChild.remove();
     }
     const t = C.typing[k]; if (t) el.insertAdjacentHTML('beforeend', `<div class="cm-t">${esc(who(t).nick)}<span><i></i><i></i><i></i></span></div>`);
-    const more = el.parentNode.querySelector('.cl-new'); if (near) el.scrollTop = el.scrollHeight;
+    const more = el.parentNode.querySelector('.cl-new'); if (near) el.scrollTop = el.scrollHeight; else if (first) el.scrollTop = y; el._end = near;
     if (more) more.hidden = near || from < 0 && more.hidden;
     if (near && !document.hidden) { if (k === 'room') R.un.room = 0; else delete R.un[k]; }
   }
-  document.addEventListener('scroll', e => { const el = e.target; if (el.classList && el.classList.contains('cl') && el.scrollHeight - el.scrollTop - el.clientHeight < 40) { const b = el.parentNode.querySelector('.cl-new'); if (b && !b.hidden) { b.hidden = true; refresh(); } } }, { passive: true, capture: true });
+  document.addEventListener('scroll', e => { const el = e.target; if (!el.classList || !el.classList.contains('cl')) return; el._end = atEnd(el, 40); if (el._end) { const b = el.parentNode.querySelector('.cl-new'); if (b && !b.hidden) { b.hidden = true; refresh(); } } }, { passive: true, capture: true });
   A.chatDown = el => { const c = el.parentNode.querySelector('.cl'); c.scrollTop = c.scrollHeight; el.hidden = true; refresh(); };
   const logs = () => [...document.querySelectorAll('.cl')].filter(e => e.offsetParent !== null);
   const roomSeen = () => logs().some(e => e.dataset.k === 'room');
@@ -65,7 +68,7 @@
     ${gone(k) ? '<p class="cc-x">방을 떠난 감독에게는 쪽지를 보낼 수 없습니다.</p></div>' : say(k)}`;
   const say = k => `
     <div class="cc-q">${k === 'room' ? `<button class="t" data-act="chatPick" data-w="sell" data-k="room">${I('swap', 'sm')}선수 내놓기</button>` : `<button class="t" data-act="chatPick" data-w="ask" data-k="${k}">${I('swap', 'sm')}선수 달라고 하기</button><button class="t" data-act="chatPick" data-w="give" data-k="${k}">내 선수 내밀기</button>`}${SAYS[k === 'room' ? 'room' : 'dm'].map(x => `<button data-act="chatSay" data-k="${k}" data-x="${x}">${x}</button>`).join('')}</div>
-    <form class="cc-f" data-chat="${k}"><input type="text" maxlength="120" placeholder="${k === 'room' ? '모두에게 말하기' : '쪽지 쓰기'}" autocomplete="off" enterkeyhint="send" aria-label="${k === 'room' ? '모두에게 말하기' : '쪽지 쓰기'}"><button class="btn pri">보내기</button></form></div>`;
+    <form class="cc-f" data-chat="${k}"><input type="text" maxlength="120" placeholder="${k === 'room' ? '말하기 (예: 슈터 구해요)' : '쪽지 쓰기 (예: 센터 구해요)'}" autocomplete="off" enterkeyhint="send" aria-label="${k === 'room' ? '모두에게 말하기' : '쪽지 쓰기'}"><button class="btn pri">보내기</button></form></div>`;
   // 쪽지 목록: 최근에 말한 순서, 그 아래에 아직 말하지 않은 감독
   function threads(cur) {
     const G = App.G, R = R_(), ids = Object.keys(R.dm).filter(id => R.dm[id].length).sort((a, b) => R.dm[b][R.dm[b].length - 1].i - R.dm[a][R.dm[a].length - 1].i), rest = Object.values(R.mgrs).filter(m => !(R.dm[m.id] || []).length).sort((a, b) => b.rp - a.rp);
@@ -140,7 +143,7 @@
     const it = C.q[0];
     if (!it.typed) { it.typed = 1; C.typing.room = it.m.id; refresh(); return pump(wait(it.m, it.x)); }
     delete C.typing.room; C.q.shift(); Talk.post(G, it.m, it.x, { live: 1, force: it.re });
-    if (it.card) { for (const r of it.card) Talk.dm(G, it.m, r.x, r.o ? { o: r.o } : {}); Talk.post(G, null, `${Talk.full(it.m)} 님이 쪽지를 보냈습니다.`, { to: it.m.id, live: 1, quiet: 1 }); App.dirty(); }
+    if (it.card) { for (const r of it.card) Talk.dm(G, it.m, r.x, r.o ? { o: r.o, up: r.up } : {}); Talk.post(G, null, `${Talk.full(it.m)} 님이 쪽지를 보냈습니다.`, { to: it.m.id, live: 1, quiet: 1 }); App.dirty(); }
     refresh(); pump(C.q.length ? 500 + Math.random() * 1500 : gap());
   }
   pump(4000);
@@ -152,7 +155,7 @@
     let list = []; try { list = fn(); } catch (e) { console.error(e); }
     for (const r of list) {
       if (!r.x) continue; C.typing[k] = m.id; refresh(); await App.sleep(wait(m, r.x)); if (!here()) return;
-      delete C.typing[k]; Talk.dm(G, m, r.x, r.o ? { o: r.o } : {}); refresh();
+      delete C.typing[k]; Talk.dm(G, m, r.x, r.o ? { o: r.o, up: r.up } : {}); refresh();
       if (G.rank.un[k]) App.toast(`${m.nick}: ${r.x}`, 2800); await App.sleep(220);
     }
     App.dirty();
@@ -172,9 +175,12 @@
   App.chatSend = send;
   // 기사 화면에서 채팅방에 올리기
   App.chatShare = a => { if (!on()) return; const G = App.G; Talk.post(G, R_().me, '이 기사 보셨나요?', { live: 1, n: [a.i, a.h] }); C.q = Talk.share(G, a).filter(x => x[1]).map(([m, x]) => ({ G, m, x, re: 1 })); delete C.typing.room; refresh(); pump(900); App.dirty(); };
-  document.addEventListener('submit', e => { const f = e.target.closest('form[data-chat]'); if (!f) return; e.preventDefault(); const i = f.querySelector('input'); send(f.dataset.chat, i.value); i.value = ''; });
+  App.onSend('form[data-chat]', (f, i) => { send(f.dataset.chat, i.value); i.value = ''; });
   // 보내기를 눌러도 글자판이 닫히지 않게: 입력 칸이 초점을 잃으면 아래 막대가 나타나며 단추가 밀려 누름이 빗나간다
-  document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.cc-f button, .nw-w button, .cc-q button[data-act="chatSay"]')) e.preventDefault(); });
+  const STAY = '.cc-f button, .nw-w button, .cc-q button[data-act="chatSay"]', PRESS = 'button, a, [data-act]', writing = () => { const a = document.activeElement; return App.route.name === 'chat' && a && a.closest && a.closest('.cc-f') ? a : null; };
+  document.addEventListener('mousedown', e => { const t = e.target; if (t.closest && (t.closest(STAY) || writing() && t.closest(PRESS))) e.preventDefault(); });
+  // 글 쓰는 중에 다른 단추를 누르면 그 일을 먼저 하고 글자판을 닫는다(먼저 닫으면 화면이 밀려 엉뚱한 곳이 눌린다)
+  document.addEventListener('click', e => { const a = writing(); if (a && e.target !== a && e.target.closest && e.target.closest(PRESS) && !e.target.closest(STAY)) a.blur(); });
   A.chatSay = el => send(el.dataset.k, el.dataset.x);
   // 선수를 골라 달라고 하거나 내밀기
   A.chatPick = el => {
@@ -203,6 +209,8 @@
     if (!ok || App.G !== G || m.done) return;
     close(m, '트레이드가 성사되었습니다.'); Season.userTrade(G, o); App.toast('트레이드 성사!'); App.autosave(); App.rerender(); refresh(true);
   };
+  const MORE = ['조금만 더 얹어 주세요', '지명권 하나 더 주시면 생각해 볼게요', '조건이 조금 아쉬운데 더 안 될까요?'];
+  A.chatMore = el => { const m = find(el), G = App.G, id = el.dataset.id, tid = Talk.tidOf(G, +id), t = MORE[Math.floor(Math.random() * MORE.length)]; if (m) send(id, t, () => Talk.haggle(G, tid, m) || Talk.reply(G, tid, '안녕하세요')); };
   A.chatNo = el => { const m = find(el); if (!m) return; close(m, '거절했습니다.'); Talk.answered(App.G, m.o, false); refresh(true); };
   A.chatEdit = el => { const m = find(el); if (m) App.offerEdit(m.o); };
 

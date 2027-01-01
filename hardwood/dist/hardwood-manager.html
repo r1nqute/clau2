@@ -7662,7 +7662,259 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   for (const k in NEWS) SAY[k].news = NEWS[k];
   SAY.calc.hey = '안녕하세요 {me}님. 반갑습니다.|{me}님 오셨네요. 안녕하세요.'; SAY.hot.hey = '{me}님 오셨네요. 다음 경기 기다리고 있습니다.|안녕하세요. 준비는 잘 되고 있습니까?'; SAY.cool.hey = 'ㅎㅇ|ㅎㅇㅎㅇ';
   for (const t in MORE) for (const k in MORE[t]) SAY[t][k] = (SAY[t][k] ? SAY[t][k] + '|' : '') + MORE[t][k];
+  // 내 말의 뜻에 맞춘 대답(rank-hear.js가 뜻을 가린다). {w}는 '오늘'·'내일'·'5일 뒤'
+  const ANSWER = {
+    rNoPk: {
+      nice: '{p:은/는} 저희도 꼭 필요해서요. 죄송해요!|미래를 위해서 {p:은/는} 아껴 두려고요.', dc: '{p:은/는} 미래라서 안 팖 ㅋㅋ|지명권은 못 줌 ㅋㅋ 내 미래임', yeosi: '지명권은 안 돼 ㅠㅠ 우리 미래란 말이야|{p:은/는} 아껴 둘래 ㅠㅠ 미안!', army: '{p:은/는} 예비 전력이라 내드릴 수 없습니다!', newb: '지명권은 막 주는 거 아니래요ㅠㅠ 죄송해요!', calc: '{p:은/는} 기댓값이 커서 보내기 어렵습니다.', cool: '지명권은 안 됩니다.', hot: '제 미래를 달라는 겁니까? 안 됩니다.', uncle: '지명권은 아껴 둬야지요~ 이건 안 됩니다 허허', busan: '지명권은 안 됩니더! 우리 밑천이라예', chung: '지명권유? 그건 씨앗이라 못 드려유~', sageuk: '{p:은/는} 나라의 앞날이니 내어 줄 수 없소.', caster: '아~ 지명권은 안 됩니다!! 팀의 미래가 걸려 있습니다!!', pc: '지명권은 안 돼여~ 제 미래에여 ㅠ.ㅠ',
+    },
+    rWhen: {
+      nice: '우리 맞대결은 {w:이에요/예요}. 좋은 경기 해요!|{w:이에요/예요}. 기다리고 있을게요!', dc: '{w} 붙음 ㅋㅋ 준비하셈|우리 {w}임 ㅋㅋ 도망 ㄴㄴ', yeosi: '우리 {w:이야/야}!! 떨려 ㅠㅠ|헐 우리 {w:이네/네}!! 살살 해 줘 ㅠㅠ', army: '교전 예정일은 {w}입니다! 준비하겠습니다!|{w}입니다! 완전 군장하고 가겠습니다!', newb: '달력 보니까 {w:이래요/래요}!! 벌써 떨려요ㅠㅠ|저희 {w:이에요/예요}! 살살 부탁드려요ㅎㅎ', calc: '다음 맞대결은 {w}입니다. 자료는 이미 정리했습니다.|{w}입니다. 승률 계산은 끝났습니다.', cool: '{w}.|{w}. 그때 봐요.', hot: '{w}입니다. 각오하고 오세요.|{w}. 그날 결판내죠.', uncle: '우리 {w:이네요/네요}~ 그날 봅시다 허허|{w}입니다~ 살살 합시다', busan: '우리 {w} 아입니꺼! 단디 하이소|{w:이라예/라예}! 그날 보입시더', chung: '{w:이네유/네유}~ 천천히 오셔유|우리 {w:이래유/래유}. 살살 해유~', sageuk: '결전의 날은 {w:이니라/니라}. 군량을 넉넉히 챙겨 오시오.|{w}, 전장에서 만나리라.', caster: '두 팀의 맞대결은 {w}입니다!! 채널 고정!!|{w}!! 빅 매치가 기다리고 있습니다!!', pc: '우리 {w:이에염/예염}~ 두근두근 ^^|{w:이에여/예여}! 그때 봐여~',
+    },
+    rWhenNo: {
+      nice: '지금 잡힌 맞대결은 없네요. 플레이오프에서 뵐 수 있으면 좋겠어요!', dc: '잡힌 경기 없음 ㅋㅋ 플옵에서 보든가', yeosi: '우리 이제 잡힌 경기가 없대 ㅠㅠ 아쉽다', army: '현재 잡힌 교전 일정이 없습니다! 다음 기회에 뵙겠습니다!', newb: '이제 저희 경기는 없나 봐요ㅠㅠ', calc: '남은 맞대결은 0경기입니다.', cool: '없음.', hot: '남은 경기가 없습니다. 운이 좋으시네요.', uncle: '당분간 만날 일이 없네요~ 나중에 또 봅시다', busan: '인자 잡힌 경기가 없네예. 플옵에서 보입시더!', chung: '이제 다 만났나 봐유. 섭섭해유~', sageuk: '당분간 그대와 겨룰 전투가 없도다. 훗날을 기약하세.', caster: '아~ 지금은 예정된 맞대결이 없습니다!! 다음을 기대해 주세요!!', pc: '이제 잡힌 경기가 없어여 ㅠ.ㅠ',
+    },
+    rNight: {
+      nice: '네, 들어가세요! 또 봬요.|푹 쉬시고 다음에 봬요!', dc: 'ㅂㅂ ㅋㅋ|ㅂㅂ 꿈에서 트레이드하셈 ㅋㅋ', yeosi: '잘 자!! 좋은 꿈 꿔 ㅎㅎ|웅 푹 쉬어!! 또 봐 ㅠㅠ', army: '편히 쉬십시오! 불침번은 제가 서겠습니다!|안녕히 가십시오! 충성!', newb: '안녕히 가세요!! 또 봬요ㅎㅎ|네 들어가세요ㅎㅎ 저는 조금만 더 할게요', calc: '네. 수면도 경기력에 영향을 줍니다. 푹 쉬세요.|들어가세요. 내일 숫자로 뵙죠.', cool: 'ㅂㅂ|네. 쉬세요.', hot: '푹 쉬세요. 핑계는 안 받습니다.|네. 다음엔 코트에서 보죠.', uncle: '푹 쉬세요~ 잠이 보약입니다|들어가세요~ 나도 이만 눈 좀 붙여야겠네요', busan: '들어가이소~ 푹 쉬이소|고생했심더, 내일 또 보입시더!', chung: '들어가셔유~ 푹 주무셔유|그려유, 내일 또 봐유~', sageuk: '편히 침소에 드시오.|밤이 깊었으니 이만 물러가 쉬시오.', caster: '오늘 중계는 여기까지입니다!! 안녕히 주무십시오!!|네, {me} 감독님 퇴장합니다!! 다음 시간에 뵙겠습니다!!', pc: '안냥히 주무세여~ 즐잠^^|전화 요금 나오니까 빨랑 주무세여 ㅋㅋ',
+    },
+    rFight: {
+      nice: '감사합니다! {me}님도 힘내세요.|네, 같이 힘내요!', dc: 'ㄱㄱ ㅋㅋ 가즈아|ㅇㅋ 님도 화이팅 ㅋㅋ', yeosi: '고마워 ㅠㅠ 너도 힘내!!|우리 둘 다 파이팅!!!', army: '감사합니다! 필승!|함께 전진하겠습니다! 파이팅입니다!', newb: '감사합니다ㅠㅠ 힘내 볼게요!|{me}님도 파이팅이에요!!', calc: '감사합니다. 서로 좋은 과정 만들죠.|네. 응원도 변수에 넣어 두겠습니다 ㅎㅎ', cool: 'ㅎㅇㅌ|네. 그쪽도.', hot: '좋습니다. 제대로 붙어 보죠.|응원 감사합니다. 결과로 갚죠.', uncle: '고맙습니다~ 같이 힘냅시다|허허 기운이 나네요~', busan: '고맙심더! 같이 힘내입시더!|마, 한번 해 보입시더!', chung: '고마워유~ 같이 가유|뭐... 해 보는 거쥬', sageuk: '고맙소! 함께 천하를 논하세.|그 뜻, 가슴에 새기겠노라.', caster: '응원의 함성이 들립니다!! 감사합니다!!|네!! 힘이 솟습니다!!', pc: '아자아자!! 님도 홧팅~|감사해여~ 힘이 나네염 ^^',
+    },
+    rStill: {
+      nice: '그럼요, 끝까지 재밌게 해요!|네, 농구는 끝나 봐야 알죠.', dc: 'ㅇㅇ 농구 끝까지 모름 ㅋㅋ|행복회로 ㅇㅈ ㅋㅋ', yeosi: '맞아 끝까지 가 보자!!|나도 포기 안 해 ㅠㅠ 끝까지 갈 거야', army: '그렇습니다! 마지막 순간까지 최선을 다하겠습니다!|포기란 없습니다!', newb: '오 아직 모르는 거죠?? 힘낼게요!|농구는 진짜 끝까지 봐야 되네요ㅎㅎ', calc: '맞습니다. 승리 확률은 아직 0이 아닙니다.|남은 시간을 세어 보면 충분히 가능합니다.', cool: 'ㅇㅇ|끝까지.', hot: '그 자세 마음에 듭니다. 끝까지 해 보죠.|끝나면 다시 말씀하시죠.', uncle: '그럼요~ 인생도 농구도 끝까지 가 봐야죠|허허 그 끈기 보기 좋습니다~', busan: '하모예! 끝까지 가 봐야 압니더|농구는 마지막까지 모르는 깁니더!', chung: '그럼유~ 끝나 봐야 아는 거쥬|급할 거 없어유. 아직 남았어유', sageuk: '그러하오! 전투는 끝날 때까지 끝난 것이 아니오.|마지막 북소리가 울릴 때까지 싸우겠노라!', caster: '그렇습니다!! 농구는 끝날 때까지 모릅니다!!|아~ 포기하지 않습니다!! 명승부의 냄새가 납니다!!', pc: '끝까지 가 보자구여~|포기란 없삼!',
+    },
+    rSoft: {
+      nice: '하하, 저도 최선을 다해야죠.|저야말로 살살 부탁드려요 ㅎㅎ', dc: '응 안 봐줌 ㅋㅋ|봐달라는 사람이 제일 무서움 ㅋㅋ', yeosi: '내가 더 무서워 ㅠㅠ 나도 살살 해 줘|어머 나 그렇게 안 세 ㅋㅋㅋ', army: '훈련은 실전처럼입니다! 봐드리지 않습니다!|과찬이십니다! 저희도 긴장하고 있습니다!', newb: '제가 살살 해 달라고 해야 되는데요ㅠㅠ|헉 저 강해 보여요?? 처음 들어요ㅎㅎ', calc: '감정은 빼고 최적으로 하겠습니다.|그렇게 보이시면 표본 덕분입니다 ㅎㅎ', cool: '아뇨.|봐주는 거 없음.', hot: '봐드릴 생각 없습니다.|저를 만난 걸 탓하세요.', uncle: '허허 나도 살살 부탁합니다~|봐주고 그런 거 없습니다~ 허허', busan: '살살은 무슨, 단디 할랍니더 ㅋㅋ|아이고 제가 더 겁납니더', chung: '저희가 뭐 세유~ 그냥 하는 거쥬|살살 할게유. 장담은 못 해유~', sageuk: '전장에 자비란 없느니라.|하하, 과인의 군세가 두려운 게로구나!', caster: '승부의 세계는 냉정합니다!!|아~ 심리전이 시작됐습니다!!', pc: '저 원래 착해여~ ㅋㅋ|봐주기 없기! 약속~',
+    },
+    rLife: {
+      nice: '저는 다음 상대 분석하고 있었어요.|쉬엄쉬엄 하세요. 저는 라인업 보고 있어요.', dc: '나는 라인업만 백 번 바꾸는 중 ㅋㅋ|심심하면 트레이드 ㄱ ㅋㅋ', yeosi: '나도 지금 라인업 보면서 멍때리는 중 ㅋㅋㅋ|심심하면 나랑 트레이드 얘기하자!!', army: '현재 작전 회의 중입니다!|작전판 점검 중이었습니다! 이상 무!', newb: '저는 규칙 공부하고 있었어요ㅎㅎ|저도 뭐 할지 모르겠어요ㅎㅎ 일단 계속 눌러요', calc: '라인업별 득실을 정리하고 있었습니다.|쉬는 날에도 표는 쉬지 않습니다 ㅎㅎ', cool: '경기 봄.|쉬는 중.', hot: '이길 준비 하고 있습니다.|쉬는 시간에도 상대 영상 봅니다.', uncle: '쉬엄쉬엄 하세요~ 건강이 먼저입니다|나는 옛날 경기 영상 보고 있었지요~', busan: '작전판 들여다보고 있었심더|마 쉬엄쉬엄 하이소, 몸 상합니더', chung: '그냥 앉아 있었어유~|라인업 보다가 깜빡 졸았네유', sageuk: '과인은 병법서를 읽고 있었소.|작전 지도를 펼쳐 놓고 고심하던 중이었소.', caster: '현재 경기 준비 화면 보고 계십니다!!|네, 저는 지금 해설 자료를 읽고 있습니다!!', pc: '저는 라인업 갈무리 중이에염|심심하면 채팅해여~ ㅎㅎ',
+    },
+    rFest: {
+      nice: '감사합니다! {me}님도 좋은 하루 보내세요.', dc: 'ㄳㄳ 님도 ㅋㅋ|ㄳ 님도 잘 보내셈 ㅋㅋ', yeosi: '고마워 ㅠㅠ 너도 좋은 하루 보내!!', army: '감사합니다! 감독님도 좋은 하루 보내십시오!', newb: '감사합니다!! {me}님도요ㅎㅎ', calc: '감사합니다. 좋은 하루 보내세요.', cool: 'ㄳ|네. 그쪽도.', hot: '감사합니다. 코트에서는 별개입니다.', uncle: '고맙습니다~ 좋은 하루 보내세요^^', busan: '고맙심더! 감독님도 잘 보내이소~', chung: '고마워유~ 잘 보내셔유', sageuk: '고맙소. 경에게도 만복이 깃들기를!', caster: '감사합니다!! {me} 감독님도 즐거운 하루 보내십시오!!', pc: '감솨~ 님도 해피한 하루 보내세여 ^^',
+    },
+    rDunno: {
+      nice: '글쎄요, 그건 저도 잘 모르겠어요 ㅎㅎ|음, 그건 생각을 좀 해 봐야겠네요.', dc: '그걸 왜 나한테 ㅋㅋㅋ|ㅁㄹ ㅋㅋ|나도 그게 궁금함 ㅋㅋ', yeosi: '나도 모르겠어 ㅠㅠ|헐 그건 생각 안 해 봤는데', army: '확인 후 보고드리겠습니다!|그 부분은 교범에 없습니다!', newb: '저도 그거 궁금했어요!!|모르겠어요ㅠㅠ 아시는 분 알려 주세요', calc: '자료가 없어서 답을 드리기 어렵네요.|확률로만 말씀드리면 반반입니다 ㅎㅎ', cool: '글쎄요.|모름.', hot: '그건 제 관심사가 아닙니다.|답은 경기로 드리죠.', uncle: '허허 그건 나도 잘 모르겠네요~|그런 건 젊은 사람들이 더 잘 알지요~', busan: '그거는 내도 잘 모르겠심더|글쎄예... 함 알아볼까예?', chung: '글쎄유... 저도 모르겄네유|그걸 알면 제가 여기 있겄어유~', sageuk: '그것은 과인도 알지 못하오.|허허, 하늘만이 아는 일이로다.', caster: '아~ 이건 해설 위원도 답을 못 합니다!!|네, 어려운 질문이 들어왔습니다!!', pc: '글쎄여~ @_@|저도 몰겠어여 ㅋㅋ',
+    },
+    rMyP: {
+      nice: '{p} 선수요? 저희 팀에 정말 소중한 선수예요.|{p} 선수 덕분에 요즘 든든합니다.', dc: '{p} 건들지 마셈 ㅋㅋ 내가 아끼는 선수임|{p} 우리 팀 기둥임 ㅇㅇ', yeosi: '{p} 내 최애야 ㅠㅠ 너무 좋지 않아??|우리 {p} 예쁘게 봐줘서 고마워 ㅠㅠ', army: '{p:은/는} 저희 부대 핵심 전력입니다!|{p} 선수, 특급 전사입니다!', newb: '{p} 선수 좋은 거 맞죠?? 저 잘하고 있는 거예요?|{p} 선수 덕분에 살아요ㅠㅠ', calc: '{p} 선수는 저희 득실의 핵심입니다.|{p} 선수가 코트에 있을 때와 없을 때가 다릅니다.', cool: '{p}, 좋죠.|{p}. 믿고 씁니다.', hot: '{p} 선수요? 막을 수 있으면 막아 보세요.|{p} 선수 이름은 조심해서 부르세요.', uncle: '{p} 선수, 우리 팀 효자입니다~|{p} 선수 보는 맛에 삽니다 허허', busan: '{p:은/는} 우리 팀 대들보 아입니꺼|{p} 없으면 우리 큰일납니더', chung: '{p:이/가} 우리 집 기둥이쥬|{p:은/는} 밥값은 하쥬~', sageuk: '{p:은/는} 과인이 아끼는 장수요.|{p:이/가} 있으니 성벽이 든든하도다.', caster: '{p}!! 우리 팀의 심장입니다!!|{p} 선수 이름만 나와도 관중석이 들썩입니다!!', pc: '{p} 짱이져? 캡이에여 ^^|{p} 덕분에 살아여~ ㅋㅋ',
+    },
+    rYourP: {
+      nice: '{p} 선수 참 좋죠. 볼 때마다 부러워요.|{p} 선수 상대하는 날은 늘 걱정이에요 ㅎㅎ', dc: '{p} 부럽다 ㅋㅋ 나 주셈|{p} 상대하기 빡셈 ㄹㅇ', yeosi: '{p} 진짜 좋겠다 ㅠㅠ 나도 갖고 싶어|헐 {p} 너무 잘하지 않아??', army: '{p} 선수, 저희 요주의 인물 1호입니다!|{p} 선수 대비 훈련을 따로 하고 있습니다!', newb: '{p} 선수 엄청 잘하던데요ㅠㅠ 무서워요|{p} 선수는 어떻게 데려와요?? 부럽다ㅠㅠ', calc: '{p} 선수, 수비 계획의 첫 줄에 적어 뒀습니다.|{p} 선수 기록은 늘 챙겨 봅니다.', cool: '{p} 잘하죠.|{p}. 까다로움.', hot: '{p} 선수, 다음엔 꽁꽁 묶어 드리죠.|{p} 선수가 있어도 결과는 같습니다.', uncle: '{p} 선수 든든하겠습니다~ 부러워요|{p} 선수 보면 옛날 명선수 생각이 납니다~', busan: '{p} 진짜 잘하데예, 부럽심더|{p} 막을라 카면 머리가 다 아픕니더', chung: '{p} 잘하대유. 좀 쉬게 해 줘유~|{p} 데리고 있으면 든든하겄어유', sageuk: '{p}, 탐나는 장수로다.|{p:을/를} 거느리다니, 경이 부럽소.', caster: '{p}!! 상대하기 정말 까다로운 선수입니다!!|아~ {p}!! 눈을 뗄 수가 없습니다!!', pc: '{p} 넘 잘해여 ㅠ.ㅠ|{p} 부럽삼~',
+    },
+    rHush: {
+      nice: '앗, 조용히 할게요. 채팅 설정에서 말수를 줄이실 수도 있어요!', dc: 'ㅈㅅ ㅋㅋ 채팅 설정에서 말수 줄이면 됨', yeosi: '앗 미안 ㅠㅠ 채팅 설정에서 말수 줄일 수 있어!', army: '죄송합니다! 무전 침묵 유지하겠습니다! 말수는 채팅 설정에서 조절하실 수 있습니다!', newb: '앗 죄송해요ㅠㅠ 채팅 설정에서 말수 줄일 수 있대요!', calc: '알겠습니다. 채팅 설정에서 말수를 조절하실 수 있습니다.', cool: '네. 설정에서 말수 조절됩니다.', hot: '알겠습니다. 말수는 채팅 설정에서 줄이시면 됩니다.', uncle: '허허 내가 말이 좀 많았네요~ 채팅 설정에서 줄일 수 있답니다', busan: '아이고 미안합니더! 채팅 설정에서 말수 줄이면 됩니더', chung: '조용히 할게유~ 채팅 설정에서 말수 줄이는 것도 있대유', sageuk: '송구하오. 말수는 채팅 설정에서 줄일 수 있소.', caster: '네, 잠시 음소거하겠습니다!! 말수는 채팅 설정에서 조절됩니다!!', pc: '앗 죄송여 ㅠ.ㅠ 채팅 설정에서 말수 줄일 수 있어염',
+    },
+    rOk: {
+      nice: '네, 편하신 대로 하세요!|네, 알겠습니다!', dc: 'ㅇㅋ|ㅇㅋㅇㅋ', yeosi: '웅 알겠어!|오키오키 ㅎㅎ', army: '알겠습니다!|대기하겠습니다!', newb: '네네 알겠어요ㅎㅎ|넵!!', calc: '네, 알겠습니다.|그러시죠.', cool: 'ㅇㅋ|네.', hot: '알겠습니다.|네. 오래는 안 기다립니다.', uncle: '그래요~ 천천히 합시다|네네~ 알겠습니다', busan: '알겠심더!|하모예, 그라이소', chung: '그려유~ 천천히 하셔유|알겄어유~', sageuk: '그리하시오.|알겠노라.', caster: '네, 알겠습니다!!|네, 잠시 후에 뵙겠습니다!!', pc: '넹~|오키여~ ^^',
+    },
+    rMore: {
+      nice: '음, 그럼 {p:을/를} 더 드릴게요. 이 정도면 어떠세요?', dc: 'ㅇㅋ {p} 얹음 ㅋㅋ 이제 됐지?|아 ㅋㅋ {p}까지 줌 이게 끝임', yeosi: '알겠어 ㅠㅠ {p}까지 줄게! 이제 해 줄 거지??', army: '{p} 추가 지원하겠습니다! 재검토 부탁드립니다!', newb: '그럼 {p}도 드릴게요ㅎㅎ 이러면 돼요??', calc: '{p:을/를} 더하면 계산이 맞습니다. 다시 보시죠.', cool: '{p} 추가.', hot: '좋습니다. {p} 더 드리죠. 이제 결정하세요.', uncle: '허허 흥정 잘하시네요~ {p:을/를} 더 얹어 드리지요', busan: '아이고 깐깐하시네예 ㅋㅋ {p} 얹어 드릴게예!', chung: '그려유... {p:을/를} 더 드릴게유. 이제 되쥬?', sageuk: '좋소! {p:을/를} 더 얹으리다. 이만하면 되겠는가?', caster: '추가 조건 나왔습니다!! {p}!! 과연 받아들일까요!!', pc: '그럼 {p} 서비스로 드릴게여~ 콜?',
+    },
+    rLast: {
+      nice: '죄송해요, 저희도 이게 최선이에요.|더 드리기는 어려울 것 같아요. 천천히 생각해 보세요!', dc: '이 이상은 ㄴㄴ 이게 끝임|더 주면 내가 털리는 거임 ㅋㅋ', yeosi: '나 이게 진짜 최선이야 ㅠㅠ|더는 안 돼 ㅠㅠ 우리 팀도 살아야지', army: '가용 자원을 모두 투입했습니다! 더는 어렵습니다!', newb: '더 드리면 저 남는 게 없대요ㅠㅠ', calc: '여기서 더 드리면 제 쪽 계산이 맞지 않습니다.', cool: '이게 끝.|더는 안 됩니다.', hot: '이게 마지막 조건입니다.', uncle: '허허 이 이상은 나도 힘듭니다~', busan: '더는 안 됩니더, 남는 기 없심더 ㅋㅋ', chung: '더는 못 드려유~ 저도 살아야쥬', sageuk: '더는 내어 줄 것이 없소. 곳간이 비었도다.', caster: '최종 제안입니다!! 더는 없습니다!!', pc: '이거 이상은 안 돼여 ㅠ.ㅠ 저 파산이에염',
+    },
+  };
+  for (const k in ANSWER) for (const t in ANSWER[k]) SAY[t][k] = ANSWER[k][t];
   HM.Lines = { TONE, SAY, SCENE, COUNTER, NICK, NICK_LV, TAGS, PRO };
+})();
+
+</script>
+<script>
+// 채팅에서 내 말 알아듣기: 한글로 쓴 선수 이름 찾기, 말뜻(인사·응원·질문…) 가리기
+// 이름은 소리로 견준다. 영어 이름과 한글을 소리 단위로 쪼개 나란히 놓고 어긋나는 만큼 벌점을 매겨, 벌점이 아주 작을 때만 이름으로 본다.
+// (닿소리만 견주면 "나이스"가 Nance, "배고프다"가 Booker가 된다)
+(function () {
+  const HM = globalThis.HM = globalThis.HM || {};
+  const L = HM.L, Sim = HM.Sim, P = HM.P;
+  const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').replace(/[.’']/g, '');
+
+  // ---------- 한글을 소리 단위로 ----------
+  const ON = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', VO = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', CO = ' ㄱㄱㄱㄴㄴㄴㄷㄹㄹㄹㄹㄹㄹㄹㄹㅁㅂㅂㅅㅅㅇㅈㅊㅋㅌㅍㅎ', JO = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
+  const SPLIT = { ㅑ: 'yㅏ', ㅒ: 'yㅐ', ㅕ: 'yㅓ', ㅖ: 'yㅔ', ㅛ: 'yㅗ', ㅠ: 'yㅜ', ㅘ: 'wㅏ', ㅙ: 'wㅐ', ㅚ: 'wㅔ', ㅝ: 'wㅓ', ㅞ: 'wㅔ', ㅟ: 'wㅣ', ㅢ: 'ㅣ' };
+  // 단위: [종류(C 닿소리, V 홀소리, G 미끄러지는 소리 w·y), 글자, 빼도 되는 벌점]. 받침은 앞에 _를 붙인다
+  function koUnits(w) {
+    const out = []; let prev = '';
+    for (const ch of w) {
+      const c = ch.charCodeAt(0) - 0xac00; if (c < 0 || c > 11171) return null;
+      const on = ON[Math.floor(c / 588)], vo = VO[Math.floor(c % 588 / 28)], co = CO[c % 28]; if (!' ㄱㄴㄹㅁㅂㅅㅇ'.includes(JO[c % 28])) return null; // 외래어 이름의 받침은 이 일곱 가지뿐이다(있어·먹고 같은 말이 걸러진다)
+      const sp = SPLIT[vo] || vo, v = sp.slice(-1), g = sp.length > 1 ? sp[0] : '', open = on === 'ㅇ' && out.length > 0 && prev === 'V';
+      if (on !== 'ㅇ') out.push(['C', on, on === 'ㄹ' && prev === '_ㄹ' ? 0 : 1.3]);
+      if (on === 'ㅇ' && prev[0] === '_' && prev !== '_ㅇ') out.push(['B', '', 0.25]); // 받침 뒤에 바로 홀소리: 이름에서는 드물다(들어가, 비울게)
+      if (g) out.push(['G', g, g === 'y' ? 0.1 : out.length ? 0.15 : 0.3]);
+      out.push(['V', v, v === 'ㅡ' ? 0 : open && (v === 'ㅣ' || v === 'ㅜ') ? 0.2 : open && v === 'ㅓ' ? 0.15 : 'ㅈㅊ'.includes(on) && (v === 'ㅣ' || v === 'ㅜ') ? 0.12 : on === 'ㅅ' && (g === 'y' || v === 'ㅣ') ? 0.3 : 0.9, open]);
+      prev = 'V'; if (co !== ' ') { out.push(['C', '_' + co, 1.3]); prev = '_' + co; }
+    }
+    return out;
+  }
+
+  // ---------- 영어 이름을 소리 단위로 ----------
+  const M = s => Object.fromEntries(s.split(' ').map(x => { const k = x[0] === '_' ? x.slice(0, 2) : x[0]; return [k, +x.slice(k.length) || 0]; }));
+  const CONS = {
+    b: M('ㅂ ㅃ.3 _ㅂ'), p: M('ㅍ ㅂ.25 ㅃ.1 _ㅂ _ㅍ'), v: M('ㅂ _ㅂ.1'), f: M('ㅍ ㅎ.2 _ㅂ.1 _ㅍ'), m: M('ㅁ _ㅁ'), n: M('ㄴ _ㄴ _ㅇ.35'), N: M('ㄴ _ㄴ _ㅇ'), d: M('ㄷ ㄸ.2 ㅈ.3 _ㅅ.1 _ㄷ'), t: M('ㅌ ㄷ.3 ㄸ.2 ㅊ.25 _ㅅ _ㄷ.1 _ㅌ'),
+    s: M('ㅅ ㅆ ㅈ.1 _ㅅ.1'), z: M('ㅈ ㅅ.15 ㅊ.2 _ㅅ.2'), k: M('ㅋ ㄱ.3 ㄲ.1 _ㄱ _ㅋ'), g: M('ㄱ ㄲ.1 _ㄱ'), G: M('ㅈ ㄱ.1 _ㅅ.1 _ㄱ.1'), j: M('ㅈ ㅎ.3'), l: M('ㄹ _ㄹ'), r: M('ㄹ _ㄹ.3'), h: M('ㅎ'),
+    C: M('ㅊ ㅋ.15 ㅅ.25 _ㅅ.2 _ㄱ.2'), S: M('ㅅ ㅆ.1'), T: M('ㅅ ㅆ ㄷ ㅌ ㄸ.1 _ㅅ.1'), Z: M('ㅈ ㅊ ㅅ.2'), c: M('ㅅ ㅆ ㅋ.3'),
+  };
+  const VOW = { a: M('ㅏ ㅐ ㅔ.1 ㅓ ㅗ.3 ㅡ.35'), e: M('ㅔ ㅣ.05 ㅓ ㅐ ㅡ.1 ㅏ.4'), i: M('ㅣ ㅏ.45 ㅓ.3 ㅡ.3 ㅔ.4'), o: M('ㅗ ㅓ ㅏ ㅜ.2 ㅡ.25'), u: M('ㅓ ㅜ ㅏ.15 ㅡ.3 ㅗ.3 ㅣ.4'), y: M('ㅣ ㅏ.45 ㅡ.3') };
+  const DIPH = { ㅏㅣ: 'i y ie ei ai uy ye ay ir yr', ㅔㅣ: 'a ai ay ei ey ea e', ㅐㅣ: 'a ai ay', ㅗㅜ: 'o oa ow ou oe', ㅏㅜ: 'ou ow au ao', ㅗㅣ: 'oi oy', ㅣㅓ: 'ear eer ier eir ia', ㅔㅓ: 'er air ear ar aire are', ㅜㅓ: 'oor our oore', ㅣㅏ: 'ia', ㅣㅗ: 'io eo', ㅣㅔ: 'ie' }; // 한글 두 글자가 한 소리인 것
+  for (const k in DIPH) DIPH[k] = new Set(DIPH[k].split(' '));
+  const TAILE = M('ㅡ ㅔ.05 ㅣ.1 ㅐ.3 ㅓ.5 ㅏ.5'); // 낱말 끝의 소리 안 나는 e
+  const PAIR = {
+    oo: M('ㅜ ㅗ.1 ㅓ.3'), ou: M('ㅏ ㅜ ㅗ ㅓ'), ow: M('ㅏ ㅗ ㅜ.2'), au: M('ㅗ ㅏ ㅓ'), aw: M('ㅗ ㅓ ㅏ.2'), ea: M('ㅣ ㅔ ㅓ ㅏ.3 ㅐ.1'), ee: M('ㅣ ㅔ.3'), ei: M('ㅣ ㅔ.1 ㅏ.3'), eo: M('ㅗ ㅔ ㅓ.1 ㅣ.2'), ey: M('ㅣ ㅔ.2 ㅐ.3'), ay: M('ㅔ.2 ㅐ.3 ㅏ.3 ㅣ.4'), ai: M('ㅔ.2 ㅏ.3 ㅐ.2 ㅣ.4'), oa: M('ㅗ'), oe: M('ㅗ ㅜ ㅔ.2'),
+    oi: M('ㅗ.1 ㅏ.3'), oy: M('ㅗ.3 ㅏ.4'), ew: M('ㅜ'), eu: M('ㅜ ㅔ.1 ㅗ.3'), ue: M('ㅜ ㅔ ㅣ.1'), ui: M('ㅜ ㅣ'), uy: M('ㅏ ㅜ.2'), ie: M('ㅣ ㅏ ㅔ.1'), 'ü': M('ㅜ ㅣ'), 'ö': M('ㅗ ㅔ ㅓ.1'),
+  };
+  const CODA = { a: M('ㅏ ㅓ'), e: M('ㅓ ㅔ.3 ㅡ.1'), i: M('ㅓ ㅣ.2'), o: M('ㅗ ㅓ'), u: M('ㅓ ㅜ.1'), y: M('ㅓ ㅣ.2') }; // 뒤에 r이 오는 홀소리
+  const isV = c => c !== undefined && 'aeiouyüö'.includes(c);
+  const cache = new Map();
+  function enUnits(name) {
+    const hit = cache.get(name); if (hit) return hit;
+    let s = name.toLowerCase().normalize('NFC'); const slav = /[čćžšđ]/.test(s), out = [], C = (m, k, t) => out.push(['C', CONS[m], k === undefined ? 1.3 : k, t || m]);
+    s = s.replace(/[čćç]/g, 'C').replace(/š|ş/g, 'S').replace(/ž/g, 'Z').replace(/đ/g, 'j').replace(/ğ/g, '').replace(/ı/g, 'i').replace(/ñ/g, 'ny').replace(/ø/g, 'ö').replace(/æ/g, 'ae').replace(/ß/g, 's');
+    s = [...s].map(c => 'üöCSZ'.includes(c) ? c : c.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).join('').replace(/[^a-züöCSZ]/g, '');
+    let i = 0;
+    if (/^mc[a-z]/.test(s)) { C('m'); out.push(['V', M('ㅐ ㅏ.05 ㅓ.1'), 0, 1]); C('k', 0.3); i = 2; }
+    else if (/^kn/.test(s)) { C('k', 0); i = 1; } else if (s[0] === 's' && /[aeiouy]/.test(s[1])) { out.push(['C', M('ㅅ ㅆ'), 1.3, 's']); i = s[1] === s[0] ? 2 : 1; } else if (/^wr/.test(s)) i = 1; else if (/^ps/.test(s)) i = 1;
+    while (i < s.length) {
+      const c = s[i], n = s[i + 1], r3 = s.slice(i, i + 3), r2 = s.slice(i, i + 2), last = k => i + k >= s.length;
+      if (r2 === 'ew' && isV(s[i + 2])) { out.push(['V', M('ㅜ ㅣ.1 ㅔ.1 ㅓ.1'), 0.7, 1, 'ew'], ['G', 'w', 0]); i += 2; continue; } // 루이스, 유잉, 스프리웰
+      if (isV(c) && !(c === 'y' && isV(n))) { // 홀소리 묶음
+        let j = i + 1; while (j < s.length && (isV(s[j]) && !(s[j] === 'y' && isV(s[j + 1])) || s[j] === 'w' && !isV(s[j + 1]))) j++;
+        const g = s.slice(i, j), r = s[j] === 'r' && (!isV(s[j + 1]) || s.slice(j + 1) === 'e') && s[j + 1] !== 'r';
+        let m = PAIR[g] || null; if (!m) { m = {}; for (const ch of g) for (const [k, v] of Object.entries(VOW[ch] || PAIR[ch] || {})) m[k] = Math.min(m[k] ?? 9, v); }
+        if (r && g.length === 1 && CODA[g]) m = CODA[g];
+        const end = j >= s.length, mute = g === 'e' && end && out.some(x => x[0] === 'V'); if (mute) m = TAILE;
+        out.push(['V', m, mute ? 0 : g === 'e' && /^(s|d)$/.test(s.slice(j)) ? 0.1 : g === 'e' ? 0.35 : 0.7, g.length, r ? g + 'r' : g]); i = j; continue;
+      }
+      if (c === 'w') { if (n === 'h') { C('h', 0); i++; } out.push(['G', 'w', n === 'u' || n === 'o' ? 0.1 : 0.3]); i++; continue; }
+      if (c === 'y') { out.push(['G', 'y', 0.2]); i++; continue; }
+      if (r3 === 'sch') { C('S'); i += 3; continue; } if (r3 === 'tch') { C('C'); i += 3; continue; }
+      if (r2 === 'dg' && /[eiy]/.test(s[i + 2] || '')) { C('G'); i += 2; continue; }
+      if (r2 === 'ch') { C('C'); i += 2; continue; } if (r2 === 'sh') { C('S'); i += 2; continue; } if (r2 === 'zh') { C('Z'); i += 2; continue; }
+      if (r2 === 'th') { C('T'); i += 2; continue; } if (r2 === 'ph') { C('f'); i += 2; continue; } if (r2 === 'gh' && s[i - 1] !== 'n') { C('g', 0); i += 2; continue; }
+      if (r2 === 'ck') { C('k'); i += 2; continue; } if (r2 === 'qu') { C('k'); out.push(['G', 'w', 0.1]); i += 2; continue; }
+      if (r2 === 'tz' || r2 === 'ts' && isV(s[i + 2]) || (r2 === 'ds' || r2 === 'ts') && last(2) || r2 === 'dz') { C('Z'); i += 2; continue; }
+      if (c === 'x') { C('k', i ? 0.4 : 0); C('s'); i += n === 's' ? 2 : 1; continue; }
+      const dbl = n === c ? 1 : 0, nx = s[i + 1 + dbl], pv = s[i - 1];
+      if (c === 'c') { /[eiy]/.test(nx || '') ? C('c') : C('k'); }
+      else if (c === 'q') C('k');
+      else if (c === 'g') C(/[eiy]/.test(nx || '') ? 'G' : 'g', pv === 'n' ? nx && isV(nx) ? 0.4 : 0 : 1.3);
+      else if (c === 'n') C(/[gkcqx]/.test(nx || '') ? 'N' : 'n');
+      else if (c === 'j') out.push(['C', CONS.j, 1.3, 'j', slav]);
+      else if (c === 'h') C('h', i ? 0.1 : 0.6);
+      else if (c === 'r') C('r', nx === undefined || !isV(nx) || s.slice(i + 1) === 'e' ? 0 : 1.3);
+      else if (c === 'l') C('l', nx === 'k' ? 0.05 : nx && /[mfv]/.test(nx) ? 0.1 : 1.3);
+      else if (c === 't') C('t', nx === undefined ? 0.4 : pv === 's' && nx === 'l' ? 0.1 : 1.3);
+      else if (c === 'd') C('d', nx !== undefined && !isV(nx) && pv === 'n' ? 0.4 : 1.3);
+      else if (c === 'p') C('p', pv === 'm' && nx && !isV(nx) ? 0.15 : 1.3);
+      else if (c === 'b') C('b', pv === 'm' && (nx === undefined || !isV(nx) || nx === 'e' && i + 2 + dbl >= s.length) ? 0.1 : 1.3);
+      else if (CONS[c]) C(c);
+      i += 1 + dbl;
+    }
+    cache.set(name, out); return out;
+  }
+  // 둘을 나란히 맞춘 벌점(작을수록 같은 소리)
+  function apart(H, E) {
+    const n = H.length, m = E.length, INF = 9; let prev = new Array(m + 1).fill(INF), old = null; prev[0] = 0;
+    for (let j = 1; j <= m; j++) prev[j] = Math.min(INF, prev[j - 1] + E[j - 1][2]);
+    for (let i = 1; i <= n; i++) {
+      const h = H[i - 1], cur = new Array(m + 1).fill(INF), two = old && h[0] === 'V' && h[3] && H[i - 2][0] === 'V' ? DIPH[H[i - 2][1] + h[1]] : null; let low = INF;
+      for (let j = 0; j <= m; j++) {
+        const e = E[j - 1];
+        let sk = h[2]; if (h[0] === 'V' && h[3] && sk > 0.1 && e && e[0] === 'V' && e[3] > 1) sk = 0.1; // ia, io처럼 이어진 홀소리는 한글에서 두 글자가 된다
+        if (e && e[3] === 'S' && (h[0] === 'G' || h[0] === 'V' && (h[1] === 'ㅣ' || h[1] === 'ㅜ'))) sk = 0; // 내쉬, 보쉬의 '쉬'
+        let b = prev[j] + sk;
+        if (j) {
+          b = Math.min(b, cur[j - 1] + e[2]);
+          if (two && (e[0] === 'V' && two.has(e[4]) || e[0] === 'G' && e[1] === 'y' && H[i - 2][1] === 'ㅏ' && h[1] === 'ㅣ')) b = Math.min(b, old[j - 1]); // 브라이언트의 y
+          if (h[0] === e[0]) { const x = h[0] === 'G' ? (h[1] === e[1] ? 0 : 0.5) : e[1][h[1]]; b = Math.min(b, prev[j - 1] + (x === undefined ? h[0] === 'V' ? 0.8 : 1.5 : x)); }
+          else if (h[0] === 'G' && h[1] === 'y' && e[3] === 'j') b = Math.min(b, prev[j - 1] + (e[4] ? 0 : 0.35)); // 요키치의 J
+          else if (h[0] === 'C' && e[0] === 'G' && e[1] === 'w' && h[1] === 'ㅂ') b = Math.min(b, prev[j - 1] + 0.15); // 바그너의 W
+        }
+        cur[j] = b; if (b < low) low = b;
+      }
+      if (low > 0.9 && Math.min(...prev) > 0.9) return 9; old = prev; prev = cur;
+    }
+    return prev[m];
+  }
+  const size = H => H.filter((x, i) => x[0] === 'C' && !(x[1] === 'ㄹ' && i && H[i - 1][1] === '_ㄹ')).length; // 받침 ㄹ과 이어진 ㄹ은 하나로 센다
+  // 한글 낱말과 이름 조각이 같은 소리인가: 벌점(0~0.6) 또는 -1
+  function same(w, part) {
+    if (w.length < 2 || w.length > 9) return -1; const H = koUnits(w); if (!H) return -1; const E = enUnits(part), n = size(H); if (!E.length || Math.abs(size(E) - n) > 3) return -1;
+    const c = apart(H, E); return c <= (n <= 2 ? 0.25 : n === 3 ? 0.45 : 0.6) ? c : -1;
+  }
+
+  // ---------- 선수 찾기 ----------
+  // 흔히 쓰는 별명과, 소리와 철자가 많이 다른 이름
+  const ALIAS = { 아데토쿤보: 'Antetokounmpo', 쿤보: 'Antetokounmpo', 야니스: 'Antetokounmpo', 르브론: 'LeBron James', 릅신: 'LeBron James', 커리: 'Stephen Curry', 스테픈: 'Stephen Curry', 듀란트: 'Kevin Durant', 요키치: 'Nikola Jok', 돈치치: 'Luka Don', 루카: 'Luka Don', 웸반야마: 'Wembanyama', 웸비: 'Wembanyama', 웸비냐마: 'Wembanyama', 샤이: 'Gilgeous-Alexander', 길저스: 'Gilgeous-Alexander', 앤트맨: 'Anthony Edwards', 에드워즈: 'Anthony Edwards', 자모란트: 'Ja Morant', 카와이: 'Kawhi Leonard', 레너드: 'Kawhi Leonard', 조던: 'Michael Jordan', 매직: 'Magic Johnson', 버드: 'Larry Bird', 코비: 'Kobe Bryant', 샤크: "Shaquille O'Neal", 오닐: "O'Neal", 노비츠키: 'Dirk Nowitzki', 덕노: 'Dirk Nowitzki', 유잉: 'Patrick Ewing', 웨이드: 'Dwyane Wade', 아이버슨: 'Allen Iverson', 카림: 'Kareem Abdul-Jabbar', 닥터제이: 'Julius Erving', 티맥: 'Tracy McGrady', 포르징기스: 'Kristaps Porzi', 타운스: 'Karl-Anthony Towns', 플래그: 'Cooper Flagg', 라멜로: 'LaMelo Ball', 자이언: 'Zion Williamson', 그리핀: 'Blake Griffin', 야오밍: 'Yao Ming', 로드맨: 'Dennis Rodman', 드로잔: 'DeMar DeRozan', 할리: 'Haliburton', 밴케로: 'Banchero', 시아캄: 'Siakam', 뱀아데바요: 'Adebayo', 아이재아토마스: 'Isiah Thomas', 아이제아토마스: 'Isiah Thomas', 아테스트: 'World Peace', 고베어: 'Gobert', 고베르: 'Gobert', 주바치: 'Zubac', 아브디야: 'Avdija' };
+  // 이름 뒤에 붙는 말을 떼어 낸다: 커리를, 커리는, 커리선수, 커리주세요
+  const TAIL = /(한테서|에게서|에서는|에서|에선|에는|엔|이라면|이에요|입니다|인가요|이랑|하고|한테|에게|으로|부터|까지|처럼|같은|말고|대신|정도|보다|이면|라면|인데|예요|인가|이요|이나|선수|감독|씨|님|을|를|이|가|은|는|랑|과|와|로|만|도|요|에|의|야|아|나|면|좀|형|주세요|주실래요|주시면|주십쇼|줘요|줘|주라|팔아요|팔아|파세요|파실래요|팜|얼마예요|얼마에요|얼마|어때요|어때|원해요|원함|탐나요|탐나|트레이드|거래|교환)$/;
+  // 이름과 소리가 같거나 비슷한 일상 말
+  const STOP = new Set('쉬어 쉬는 바꿔 바꾸 부러워 부럽 자리 영화 노래 뉴스 기사 댓글 소문 이거 그거 저거 이걸 그걸 저걸 이게 그게 저게 이건 그건 저건 있어 없어 있나 있는 없는 작전 체력 가자 가즈아 할래 비싸 하세 별로 빨리 천천 잠시 잠깐 지금 그래 아니 싫어 좋아 지네 지내 오늘 내일 어제 모레 매일 미리 머리 소리 다리 우리 저희 너희 이런 저런 그런 어떤 하나 모두 바로 하루 이제 아마 아까 가끔 조금 많이 너무 정말 진짜 제발 혹시 그냥 같이 다시 나중 마음 매번 이번 저번 다음 먼저 아직 벌써 계속 항상 역시 나이스 하이 바이 파이팅 화이팅 굿모닝 메리 가드 센터 포워드 슈터 벤치 코트 리그 시즌 게임 경기 농구 선수 감독 구단 순위 우승 연승 연패 부상 주전 수비 공격 패스 슛 덩크 리바운드 블록 스틸 파울 팀 지명 드래프트 트레이드 샐러리 연봉 계약 누구 누가 언제 어디 무엇 얼마 어때 어떻게 왜 어느 마감 매물 버튼 저장 채팅 쪽지 사람 인공 학교 회사 시험 방학 주말 아침 점심 저녁 치킨 라면 피자 커피 안녕 감사 미안 죄송 수고 고생 축하 대박 실화 인정 레전드 개추 념글 베스트 포인트 마이너스 플러스'.split(' '));
+  // 그 낱말의 여러 모습: 그대로, 붙은 말을 한 번·두 번 뗀 것
+  function shapes(w) { const a = [w], b = w.replace(TAIL, ''); if (b.length >= 2 && b !== w) { a.push(b); const c = b.replace(TAIL, ''); if (c.length >= 2 && c !== b) a.push(c); } return a; }
+  const bare = p => Sim.shortName(p.name).replace(/ (Jr|Sr)\.?$| I+V?$/g, '');
+  const same1 = (w, part) => { const H = koUnits(w); return H ? apart(H, enUnits(part)) <= 0.1 : false; };
+  // tids 구단의 선수 가운데 글에 나온 사람. { p, rest 이름을 뺀 나머지 글 } 또는 null
+  function find(G, text, tids) {
+    const t = plain(text), ps = tids.flatMap(x => L.roster(G, x)), ws = (text.match(/[가-힣]+/g) || []), got = [], add = (p, s, w) => got.push([p, s, w]);
+    for (const p of ps) {
+      const f = plain(p.name), s = plain(bare(p)); if (f.length > 4 && t.includes(f)) { add(p, 50 + f.length, f); continue; }
+      if (s.length >= 3) { const m = t.match(new RegExp(`(?:^|[^a-z])(${s.replace(/[^a-z]/g, '.')})(?![a-z])`)); if (m) { add(p, 30 + s.length, m[1]); continue; } }
+      const n = f.split(' ')[0]; if (n.length >= 4 && new RegExp(`(?:^|[^a-z])${n.replace(/[^a-z]/g, '.')}(?![a-z])`).test(t)) add(p, 8 + p.ovr / 20, n);
+    }
+    const list = ws.map(shapes).map(a => a.some(x => STOP.has(x)) ? [] : a), two = ws.slice(0, -1).map((w, i) => shapes(w + ws[i + 1]));
+    for (const a of [...list, ...two]) for (const x of a) { const al = ALIAS[x]; if (al) for (const p of ps) if (plain(p.name).includes(plain(al))) add(p, 28 + x.length, x); }
+    if (!got.length) for (const p of ps) {
+      const parts = bare(p).split(/[ -]/).filter(x => x.length > 1); if (parts.length > 1) parts.push(parts.join(''));
+      const first = p.name.split(' ')[0].split('-')[0]; let b = null;
+      list.forEach((a, i) => { for (const x of a) {
+        if (i + 1 < ws.length && same(x, first) >= 0) { const y = shapes(ws[i + 1]).concat(ws[i + 1][0]).find(z => z.length === 1 && parts.some(q => same1(z, q))); if (y) b = [p, 18, x + ' ' + y]; }
+        for (const q of parts) { const c = same(x, q); if (c >= 0) { const f = i && list[i - 1].some(y => same(y, first) >= 0), s = 12 - c * 10 + (f ? 6 : 0); if (!b || s > b[1]) b = [p, s, f ? ws[i - 1] + ' ' + x : x]; } }
+        const c = same(x, first); if (c >= 0 && c <= 0.25 && size(koUnits(x)) >= 3) { const s = 5 - c * 10; if (!b || s > b[1]) b = [p, s, x]; }
+      } });
+      if (b) got.push(b);
+    }
+    if (!got.length) return null; got.sort((a, b) => b[1] - a[1] || b[0].ovr - a[0].ovr);
+    const [p, , w] = got[0]; let rest = plain(text); for (const x of plain(w).split(' ')) rest = rest.replace(x, ''); rest = rest.replace(/[^가-힣a-zㄱ-ㅎ0-9]/g, ''); for (let i = 0; i < 3; i++) rest = rest.replace(TAIL, '');
+    return { p, rest, w };
+  }
+
+  // ---------- 말뜻 ----------
+  // 거래하자는 말인가(선수 이름과 함께 나왔을 때)
+  const DEAL = /(주세|주시|주실|주라|줘|줄래|줄 ?수|달라|달래|내놔|내놓|넘겨|넘기|넘길|팔|파실|파세|파나|파는|파냐|팜|사고 ?싶|살래|살게|살 ?수|삽니다|사겠|얼마|원해|원하|원함|관심|탐나|데려|데리|모셔|영입|트레|거래|교환|바꾸|바꿔|바꿀|맞바|받을|받고|보내|드릴|드림|줄게|줄테|줌|매물|어때|어떠|어떰|가능|ㄱㄴ|ㄱㄱ|구해|구함|구합|협상|제안|딜|갖고|가지고 ?싶)/;
+  const NOT = /(안|못|절대|말고) ?.{0,4}(팔|파|보내|보냅|줘|줄|바꾸|바꿔|드려|드립|드릴)/;
+  const POS = [[/(포인트 ?가드|포가|1번)/, ['PG']], [/(슈팅 ?가드|슈가|2번)/, ['SG']], [/(스몰 ?포워드|스포|3번)/, ['SF']], [/(파워 ?포워드|파포|4번)/, ['PF']], [/(센터|빅맨|장신|5번)/, ['C']], [/가드/, ['PG', 'SG']], [/포워드/, ['SF', 'PF']], [/슈터/, null]];
+  const WISH = /(필요|부족|모자|구해|구합|구함|구하|찾|주세|주실|줘|있어|있나|있으|있음|사고|삽니다|원해|원합|원함|급해|급함|모셔|없어)/;
+  // 포지션을 구하는 말: 어떤 선수를 찾나
+  const seek = t => { if (!WISH.test(t)) return null; const x = POS.find(([re]) => re.test(t)); return x ? p => x[1] ? x[1].includes(p.pos) : p.a.tp >= 64 : null; };
+  // 위에서부터 먼저 맞는 것
+  const WHAT = [
+    ['swear', /(시발|씨발|병신|ㅅㅂ|ㅂㅅ|지랄|ㅈㄹ|꺼져|닥쳐|미친놈|미친년|새끼)/],
+    ['bot', /(ai|에이아이|인공지능|봇|로봇|컴퓨터|사람).{0,8}(야|냐|이야|인가|임|맞|예요|에요|세요|\?)|진짜 사람|몇 ?살|나이가|어디 ?(사|살)|몇 ?학년|학생이|직업이|이름이 ?뭐|본명|^누구(세요|예요|야|임|신가)/i],
+    ['line', /마감|트레이드.{0,4}언제/], ['hush', /(그만 ?(해|좀|하)|조용히|시끄|시끄러|말 ?좀 ?줄)/], ['keep', NOT], ['pk', /(지명권|드래프트 ?픽|1라)/],
+    ['tac', /(전술|작전|수비 ?방식|템포)/], ['hi', /처음 ?뵙|새로 ?왔/], ['tip', /(제|내|우리) ?팀 ?(어때|어떤|평가|괜찮)|(팁|조언|알려|어떻게 ?(하|해)|약점|뭐가 ?문제|도와|방법|비결|초보|처음)/],
+    ['when', /(언제(?!든)|며칠).{0,10}(붙|만나|경기|맞대결)|(붙|만나|경기|맞대결|우리).{0,8}(언제(?!든)|며칠)/], ['rank', /(몇 ?위|몇 ?승|순위 ?(가 ?)?(어|몇|\?)|성적 ?어|승률)/],
+    ['mvp', /(mvp|엠비피|득점왕)/i], ['top', /(우승 ?후보|누가 ?우승|우승 ?누|1위 ?누|누가 ?1위|최강)/],
+    ['want', /(원해|원하|필요해|필요하|탐나|관심 ?있|누구 ?줄|뭐 ?줄까|누가 좋)/], ['sell', /(팔|누구 ?파|파세요|매물|내놓|정리할|줄 ?수 ?있|살 ?수|거래|트레이드|교환)/],
+    ['night', /(안녕히|잘 ?자|굿 ?나잇|굿 ?밤|꿀잠|주무|(내일|나중에|다음에|또) ?(또 ?)?(봐|봬|보자|만나|봅)|이만 ?가|가 ?볼게|갈게|자러|들어가 ?볼|들어갈게|ㅂㅂ|ㅂㅇ|^바이|빠이)/],
+    ['gg', /(수고|ㅅㄱ|gg|ㅈㅈ|좋은 ?경기|고생|졌잘싸)/i], ['xmas', /(크리스마스|성탄|산타)/], ['new', /(새해|해피 ?뉴)/], ['fest', /(추석|설날|명절|연휴|조심|건강 ?챙|다치지|(좋은|즐거운|행복한) ?(하루|밤|주말|시간|한 ?주)|잘 ?보내)/],
+    ['thx', /(고마|고맙|감사|ㄳ|ㄱㅅ|땡큐)/], ['sorry', /(미안|죄송|ㅈㅅ)/],
+    ['taunt', /(못하시|못하네|허접|(^|[^가-힣])쉽네|쉬웠|약하|약해졌|이겨 ?줄|각오|박살|밟아|털어|발라|질 ?준비|덤벼|쫄았|쫄보|쫄지|제 ?겁니다|이길게|이기겠|이깁니다|도망|제 ?꺼|내 ?꺼|두고 ?봐|복수|비켜)/],
+    ['meet', /부탁/], ['hi', /(안녕|^하이|ㅎㅇ|반가|방가|헬로|hello|(^|[^a-z])hi([^a-z]|$)|좋은 ?아침|굿 ?모닝|오랜만|잘 ?지내)/i],
+    ['fight', /(화이팅|파이팅|홧팅|ㅎㅇㅌ|ㅍㅇㅌ|힘내|응원|아자|우승하(세|자|시)|(플레이오프|플옵) ?(갑|가자|가요)|봄농구|기대|친하게|같이 ?(해|하)|라이벌)/], ['soft', /(살살|봐 ?주|봐 ?줘)/],
+    ['still', /(아직|안 ?끝났|끝까지|이제 ?시작|초반|한 ?번 ?더|포기 ?안|해 ?봐야|시즌 ?길|모르는 ?거|다시 ?해)/],
+    ['praise', /(잘하|대단|최고|멋지|멋있|축하|ㅊㅋ|ㅊㅊ|부럽|고수|나이스|^굿|쩐다|쩌네|지린다|좋은데요|ㄱㅇㄷ|(님|팀|감독|기세|공격|수비|홈).{0,8}(무섭|강하|강해|세시네|좋네|좋으|잘 ?되)|^(정말 |진짜 |너무 |와 )?(무섭네|무서워|강하|세시네|세네))/],
+    ['glad', /연패 ?탈출/], ['cheer', /(리빌딩|유망주|탱킹|내년|쉬어 ?가|드래프트)/], ['money', /(캡|연봉|돈|사치세|비싸)/], ['sad', /((^|[^가-힣])졌|지네|아깝|아까워|아쉽|연패|망했|힘들|슬프|우울|화나|답답|부상|다쳤|아파|아프|안 ?들어가|안 ?돼|안 ?되|못 ?이|탈락|꼴찌|현타|ㅠ|ㅜ|ㄲㅂ|까비|운이 ?없|오심|심판|판정|실책|바닥|무너|약해|문제)/],
+    ['glad', /(이겼|이김|이기네|연승|승리|역전|1위|기분 ?좋|신난|올랐|터졌|대승|플옵|플레이오프 ?(가|확)|운이 ?좋)/],
+    ['wow', /(대박|실화|헐|소름|미쳤|말도 ?안|이게 ?되|레전드|이건 ?좀|ㄷㄷ|놀랍|어이없|세상에|감동|눈물|버저비터|덩크)/], ['laugh', /^[ㅋㅎ\s~!.]+$|웃기|웃겨|재밌|재미있|꿀잼/],
+    ['food', /(배고|밥|점심|저녁|야식|먹|치킨|라면|떡볶|피자|커피|맛있)/],
+    ['keep', /(거절|노딜|싫어|안 ?합니다|안 ?해요?$|못 ?해요?$)/], ['ok', /(잠깐|잠시|기다|빨리|천천히|시작하|나중에|자리 ?비|돌아왔|생각해 ?볼|괜찮아|천만에|상관없|쉴게|올게)/], ['no', /(노인정|아닌데|아니죠|아니거든|글쎄|별로)/], ['life', /(심심|지루|노잼|졸리|졸려|피곤|(비가|눈이) ?(많이 ?)?(오|와|옵|내)|뭐 ?하|뭐해|시험|숙제|학교|회사|출근|퇴근|주말|방학|휴가|바쁘|바빠|날씨|덥|춥|아무도|다들 ?어디|조용하)/],
+    ['yes', /^(네+|넵|넹|응+|어|예|ㅇㅇ|ㅇㅋ|ㅇㅈ|ㄹㅇ|그래요?|그럼요?|맞아요?|그렇죠|그렇군요|인정|오케이|ㄴㄴ|아뇨|아니요?|좋아요?|좋네요?|콜|ㄱㄱ|고고|가자|가즈아|렛츠고|알겠.*|저도요?|나도|개추|념글|딜|(진짜|정말|레알|리얼)(요|로|루)?)[\s.!~?ㅋㅎ]*$|좋아하(세요|시|나|냐|니)|(좋네요?|좋아요|좋습니다|좋다|좋음|동의|공감)[\s.!~ㅋㅎ]*$/],
+  ];
+  const ASK = /(\?|까요?|나요|가요|는지|냐|추천 ?좀)\s*[.~ㅋㅎ]*$|누가|누구|누굴|무슨|무엇|뭐|어디|어느|왜|언제/;
+  // 받은 조건이 아쉽다는 말(흥정)
+  const MORE = /(별로|더 ?(줘|주|얹|쳐|내)|비싸|부족|모자라|올려|깎|손해|공평|밑지|약하네|아쉬운데|조금만 ?더|좀 ?더|추가)/;
+  function what(text) { const t = (text || '').trim(); for (const [k, re] of WHAT) if (re.test(t)) return k; return ASK.test(t) ? 'ask' : ''; }
+
+  HM.Hear = { find, same, what, seek, DEAL, NOT, MORE, plain, shapes, apart, koUnits, enUnits };
 })();
 
 </script>
@@ -7671,7 +7923,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
 // 문장은 rank-lines.js의 말투 사전에서 고르고, 실제 기록(점수·순위·전술·트레이드 손익)을 끼워 넣어 그때 상황에 맞게 말한다
 (function () {
   const HM = globalThis.HM = globalThis.HM || {};
-  const U = HM.U, L = HM.L, AI = HM.AI, Sim = HM.Sim, Adv = HM.Adv, Rank = HM.Rank;
+  const U = HM.U, L = HM.L, AI = HM.AI, Sim = HM.Sim, Adv = HM.Adv, Rank = HM.Rank, Hear = HM.Hear;
   const { TONE, SAY, SCENE, COUNTER, NICK, NICK_LV, TAGS, PRO } = HM.Lines;
   const pick = a => a[Math.floor(Math.random() * a.length)], words = s => s.split(' '), coin = p => Math.random() < p;
 
@@ -7961,35 +8213,13 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   function offer(G, o, mid) { const m = G.rank.mgrs[o.a], p = starOf(G, o.bp); if (m) dm(G, m, line('offer', m, ctx(G, m, { p: p ? sn(p) : '지명권' })), { o, mid }); }
   function answered(G, o, ok) { const m = G.rank.mgrs[o.a === G.userTid ? o.b : o.a]; if (m && !ok) dm(G, m, line('no', m, ctx(G, m, {}))); }
 
-  // ---------- 선수 이름 알아듣기(영문·한글) ----------
-  const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[.’']/g, '');
-  const CHO = 'kknttlmppssxsssktph', JONG = ' kkknnntllllllllmppttNssktph'; // 소리를 몇 갈래로 묶어 비교한다(ㅇ 첫소리 x는 버린다)
-  function skelKo(w) { let o = ''; for (const ch of w) { const c = ch.charCodeAt(0) - 0xac00; if (c < 0 || c > 11171) continue; o += CHO[Math.floor(c / 588)]; const j = c % 28; if (j) o += JONG[j]; } return o.replace(/[x ]/g, '').replace(/(.)\1+/g, '$1'); }
-  function skelEn(w) {
-    let s = w.toLowerCase().normalize('NFC'); if (/[čćžšđ]/.test(s)) s = s.replace(/^j/, ''); // 슬라브 이름의 J는 소리가 없다
-    s = plain(s.replace(/[čćčć]/g, 'j').replace(/đ/g, 'j')).replace(/[^a-z]/g, '').replace(/^mc/, 'mk').replace(/^wr/, 'r').replace(/^kn/, 'n').replace(/^ge/, 'je').replace(/([aiou])gh/g, '$1').replace(/tch|ch|dg/g, 'j').replace(/sch|sh/g, 's').replace(/ph/g, 'f').replace(/^th/, 't').replace(/th/g, 's').replace(/ck|qu|q/g, 'k').replace(/x/g, 'ks').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/ng(?![aeiouy])/g, 'N').replace(/r(?![aeiouyr])/g, '').replace(/r/g, 'l').replace(/(.)h/g, '$1');
-    return s.replace(/[aeiouwy]/g, '').replace(/[bvf]/g, 'p').replace(/d/g, 't').replace(/g/g, 'k').replace(/[jz]/g, 's').replace(/(.)\1+/g, '$1');
-  }
-  const sounds = x => { const a = [x, x.replace(/ch/i, 'k'), x.replace(/^w(?!h)/i, 'v'), x.replace(/^wh/i, 'h'), x.replace(/l(?=m)/i, ''), x.replace(/([^t])t$/i, '$1')]; return [...new Set(a.map(skelEn))].filter(y => y.length >= 2); };
-  const ALIAS = { 아데토쿤보: 'Antetokounmpo', 쿤보: 'Antetokounmpo', 야니스: 'Antetokounmpo', 르브론: 'LeBron James', 릅신: 'LeBron James', 커리: 'Stephen Curry', 스테픈: 'Stephen Curry', 듀란트: 'Kevin Durant', 요키치: 'Nikola Jok', 돈치치: 'Luka Don', 루카: 'Luka Don', 웸반야마: 'Wembanyama', 웸비: 'Wembanyama', 웸비냐마: 'Wembanyama', 샤이: 'Gilgeous-Alexander', 길저스: 'Gilgeous-Alexander', 앤트맨: 'Anthony Edwards', 에드워즈: 'Anthony Edwards', 자모란트: 'Ja Morant', 카와이: 'Kawhi Leonard', 레너드: 'Kawhi Leonard', 조던: 'Michael Jordan', 매직: 'Magic Johnson', 버드: 'Larry Bird', 코비: 'Kobe Bryant', 샤크: "Shaquille O'Neal", 오닐: "O'Neal", 노비츠키: 'Dirk Nowitzki', 덕노: 'Dirk Nowitzki', 유잉: 'Patrick Ewing', 웨이드: 'Dwyane Wade', 아이버슨: 'Allen Iverson', 카림: 'Kareem Abdul-Jabbar', 닥터제이: 'Julius Erving', 티맥: 'Tracy McGrady', 포르징기스: 'Kristaps Porzi', 타운스: 'Karl-Anthony Towns', 플래그: 'Cooper Flagg', 라멜로: 'LaMelo Ball', 자이언: 'Zion Williamson', 그리핀: 'Blake Griffin', 야오밍: 'Yao Ming', 로드맨: 'Dennis Rodman', 드로잔: 'DeMar DeRozan' };
-  const STOP = /^(주세|주시|주면|줘|주실|팔|파실|트레이|안녕|선수|얼마|어때|어떻|누구|누가|바꿔|바꾸|원해|원하|있|없|제발|혹시|저는|저희|나는|우리|감독|구단|농구|경기|수고|감사|진짜|정말|이번|다음|오늘|내일|시즌|우승|지명|라운|전술|작전|약점|알려|도와|지금|그냥|같이|좋|싫|아니|이거|그거|저거|제안|거래|관심|탐나|필요|데려|보내|받)/;
-  function findPlayer(G, text, tids) {
-    const ps = tids.flatMap(t => L.roster(G, t)), t = plain(text), c = [];
-    for (const p of ps) { const f = plain(p.name), s = plain(sn(p)); if (t.includes(f)) c.push([p, 50 + f.length]); else if (s.length >= 3 && new RegExp(`(^|[^a-z])${s.replace(/[^a-z]/g, '.')}($|[^a-z])`).test(t)) c.push([p, 30 + s.length]); }
-    const ko = text.match(/[가-힣]{2,}/g) || [], flat = text.replace(/\s/g, '');
-    for (const k in ALIAS) if (flat.includes(k)) for (const p of ps) if (plain(p.name).includes(plain(ALIAS[k]))) c.push([p, 25 + k.length]);
-    for (const w of ko) if (!STOP.test(w)) for (let cut = 0; cut <= 3 && w.length - cut >= 2; cut++) { const sk = skelKo(w.slice(0, w.length - cut)); if (sk.length >= 2) for (const p of ps) if (sn(p).replace(/ (Jr|Sr)\.?| I+$/g, '').split(/[ -]/).some(x => sounds(x).includes(sk))) c.push([p, 8 + sk.length * 2 - cut]); }
-    return c.sort((a, b) => b[1] - a[1] || b[0].ovr - a[0].ovr).map(x => x[0])[0] || null;
-  }
-
   // ---------- 내 말에 답하기 ----------
-  const RE = {
-    bot: /(ai|에이아이|인공지능|봇|로봇|컴퓨터|사람).{0,8}(야|냐|이야|인가|임|맞|예요|에요|세요|\?)|진짜 사람/i, swear: /(시발|씨발|병신|ㅅㅂ|ㅂㅅ|지랄|ㅈㄹ|꺼져|닥쳐|미친놈|미친년|새끼)/,
-    hi: /(안녕|하이|ㅎㅇ|반가|헬로|hello|hi\b)/i, gg: /(수고|ㅅㄱ|gg|ㅈㅈ|좋은 경기|고생)/i, thx: /(고마|감사|ㄳ|ㄱㅅ|땡큐)/, sorry: /(미안|죄송|ㅈㅅ)/,
-    taunt: /(못하|허접|쉽네|쉬웠|약하|이겨 ?줄|각오|박살|밟아|털어|발라|질 준비|덤벼|쫄)/, praise: /(잘하|대단|최고|멋지|축하|ㅊㅋ|ㅊㅊ|부럽|고수)/, laugh: /^[ㅋㅎ\s~!.]+$/,
-    tac: /(전술|작전|수비 ?방식|템포)/, tip: /(팁|조언|알려|어떻게|약점|뭐가 문제|도와|방법|비결)/, pk: /(지명권|드래프트 ?픽|1라)/, food: /(배고|밥|저녁|점심|아침|먹|치킨|라면|떡볶|피자)/,
-    want: /(원해|원하|필요해|탐나|관심 ?있|누구 ?줄|뭐 ?줄까|누가 좋)/, sell: /(팔|매물|내놓|정리할|줄 ?수 ?있|살 ?수|거래|트레이드|교환)/,
+  // 내 말의 뜻마다 어떤 대답을 하나(두 번째는 채팅방에서 옆 사람이 거드는 말). 뜻은 rank-hear.js가 가린다
+  const KEY = {
+    gg: ['rGg'], xmas: ['tXmas'], new: ['tNew'], fest: ['rFest'], night: ['rNight'], thx: ['np'], sorry: ['rSorry'], taunt: ['rTaunt', 'lol'], meet: ['rHi'], hi: ['rHi'], fight: ['rFight'], soft: ['rSoft', 'lol'], still: ['rStill', 'ag'], praise: ['thx', 'ag'],
+    cheer: ['cheer'], sad: ['cheer'], glad: ['envy', 'wow'], money: ['ag'], wow: ['lol', 'ag'], laugh: ['lol'], food: ['tFood', 'ag'], life: ['rLife'], yes: ['ag'], no: ['tease', 'lol'], hush: ['rHush'], ok: ['rOk'], keep: ['no'], ask: ['rDunno'],
   };
+  const TALKY = new Set(['', 'ask', 'praise', 'glad', 'sad', 'wow', 'laugh', 'no', 'yes', 'life', 'still', 'soft', 'rank', 'cheer', 'money', 'tip', 'top']); // 선수 이름과 함께 나오면 그 선수 이야기로 받는다
   // 거래 카드는 늘 '상대가 a, 내가 b'로 맞춘다
   const flip = (G, o) => o.a === G.userTid ? { a: o.b, b: o.a, ap: o.bp, bp: o.ap, ak: o.bk, bk: o.ak, ac: o.bc || 0, bc: o.ac || 0 } : o;
   // 내가 내줄 것을 사람처럼 단순하게 고른다: 선수 한두 명에 지명권 몇 장까지. 상대가 받아들이는 것 가운데 내가 잃는 값이 가장 작은 조건
@@ -8009,7 +8239,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   function askFor(G, tid, p, pk) {
     const m = G.rank.mgrs[tid], c = ctx(G, m, { p: pk ? `${pk.season} 1라운드 지명권` : sn(p) }), S = k => ({ x: line(k, m, c) }); if (!open(G)) return [S('rClosed')];
     let o = simple(G, tid, p, pk); if (!o) { o = AI.balance(G, { a: G.userTid, b: tid, ap: [], bp: p ? [p.pid] : [], ak: [], bk: pk ? [pk.id] : [] }, tid); if (o && (o.bp.length > 3 || o.ap.length + o.ak.length > 4 || Rank.fairSide(G, o.ap, o.ak) - Rank.fairSide(G, o.bp, o.bk) > 2.5)) o = null; } // 너무 복잡하거나 크게 기우는 거래는 없던 일로
-    if (!o) return [S('rNo')];
+    if (!o) return [S(pk ? 'rNoPk' : 'rNo')];
     return ((m.burn || 0) > 0.1 ? [S('rBurn')] : []).concat(Object.assign(S('rAsk'), { o: flip(G, o) }));
   }
   // 내 선수를 내밀었을 때: 무엇을 줄 수 있는지
@@ -8017,47 +8247,103 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     const m = G.rank.mgrs[tid], c = ctx(G, m, { p: sn(p) }); if (!open(G)) return [{ x: line('rClosed', m, c) }];
     const r = HM.Deals.shop(G, [p.pid], [], 'best', tid)[0]; return r ? [{ x: line('rGive', m, c), o: flip(G, r.o) }] : [{ x: line('rPass', m, c) }];
   }
-  // 1:1 쪽지에 대한 답: [{x 문장, o 거래 카드}]
-  function reply(G, tid, text) {
-    const m = G.rank.mgrs[tid], t = (text || '').trim(), c = ctx(G, m, {}), one = (k, x = {}) => [{ x: line(k, m, Object.assign({}, c, x)) }], best = L.roster(G, G.userTid).sort((a, b) => b.ovr - a.ovr), like = d => { m.fr = U.clamp((m.fr || 0) + d, -10, 10); };
-    if (RE.swear.test(t)) { like(-2); return one('swear'); }
-    if (RE.bot.test(t)) return one('bot');
-    const yours = findPlayer(G, t, [tid]), mine = findPlayer(G, t, [G.userTid]);
-    if (yours && !(mine && /(줄게|드릴|드림|줌|주면|보낼|보내 ?드)/.test(t) && !/(주세|주시|줘|달라|주라)/.test(t))) return askFor(G, tid, yours);
-    if (mine) return giveFor(G, tid, mine);
-    if (RE.pk.test(t)) { const k = AI.livePicks(G, tid).filter(x => x.round === 1).sort((a, b) => a.season - b.season)[0]; return k ? askFor(G, tid, null, k) : one('rNo', { p: '지명권' }); }
-    if (RE.tac.test(t)) return m.lv <= 1 ? one('rTac', { tac: tacTxt(m.lv ? G.teams[tid].tactics : Object.assign({}, m.style)) }) : one('rTacX');
-    if (RE.tip.test(t)) { const w = m.lv ? weakOf(G) : null; return w ? one('rTip', { weak: w.label, k: w.rank }).concat(one('ag').slice(0, 0)) : one('rNoTip'); }
-    if (RE.want.test(t)) { const ps = best.slice(1, 8).sort((a, b) => AI.value(G, b, tid) * (0.8 + U.hrand(m.id + b.name) * 0.5) - AI.value(G, a, tid) * (0.8 + U.hrand(m.id + a.name) * 0.5)); if (!ps.length) return one('rOdd'); const g = open(G) ? giveFor(G, tid, ps[0]) : []; return one('rWant', { p: sn(ps[0]) }).concat(g[0] && g[0].o ? g : []); }
-    if (RE.sell.test(t)) { if (!open(G)) return one('rClosed'); const v = p => Rank.fair(G, p) / Math.max(0.3, AI.giveValue(G, p, tid)) + U.hrand(m.id + p.name + G.date) * 0.4, ps = L.roster(G, tid).filter(p => p.ovr >= 72).sort((a, b) => v(b) - v(a)); return ps.length ? one('rSell', { p: sn(ps[0]) }).concat(askFor(G, tid, ps[0]).slice(-1)) : one('rOdd'); }
-    if (RE.gg.test(t)) { like(0.5); return one('rGg'); }
-    if (RE.thx.test(t)) return one('np', { q: best[0] ? sn(best[0]) : '' });
-    if (RE.sorry.test(t)) { like(0.5); return one('rSorry'); }
-    if (RE.taunt.test(t)) { like(-1); const r = L.rec(G, tid); return one('rTaunt', { k: Math.round((r.w + 0.5) / (r.w + r.l + 1) * 100) }); }
-    if (RE.praise.test(t)) { like(0.7); return one('thx'); }
-    if (RE.hi.test(t)) return one('rHi');
-    if (RE.laugh.test(t)) return one('lol');
-    return RE.food.test(t) ? one('tFood') : one('rOdd');
+  // 둘을 맞바꾸자고 했을 때: 그대로 되면 그 조건으로, 모자라면 더 필요한 것을 붙여서
+  function swap(G, tid, his, mine) {
+    const m = G.rank.mgrs[tid], c = ctx(G, m, { p: sn(his) }); if (!open(G)) return [{ x: line('rClosed', m, c) }];
+    const o = { a: G.userTid, b: tid, ap: [mine.pid], bp: [his.pid], ak: [], bk: [] }; if (AI.aiAccepts(G, o, tid).ok) return [{ x: line('deal', m, c), o: flip(G, o) }];
+    const n = AI.balance(G, o, tid); return n && n.ap.length + n.ak.length <= 4 && n.bp.length <= 3 ? [{ x: line('rAsk', m, c), o: flip(G, n) }] : [{ x: line('rNo', m, c) }];
   }
+  // 방금 온 조건이 아쉽다고 하면 지명권을 하나 더 얹어 본다(두 번까지)
+  function haggle(G, tid, at) {
+    const m = G.rank.mgrs[tid], old = at || (store(G).dm[m.id] || []).filter(x => x.o && !x.m).slice(-1)[0]; if (!old || old.done || !at && U.dayDiff(old.d, G.date) > 3) return null; if (!open(G)) return [{ x: line('rClosed', m, ctx(G, m, {})) }];
+    const o = old.o, c = ctx(G, m, {}), up = old.up || 0, ks = up >= 2 ? [] : AI.livePicks(G, tid).filter(k => !o.ak.includes(k.id)).sort((a, b) => Rank.fairPick(G, a) - Rank.fairPick(G, b));
+    for (const k of ks.slice(0, 5)) { const n = Object.assign({}, o, { ak: o.ak.concat(k.id) }); if (AI.aiAccepts(G, n, tid).ok) { old.done = '조건이 바뀌었습니다.'; const x = old.mid && G.inbox.find(y => y.id === old.mid); if (x && !x.done) x.done = '쪽지에서 조건이 바뀌었습니다.'; return [{ x: line('rMore', m, Object.assign(c, { p: `${k.season} ${k.round}라운드 지명권` })), o: n, up: up + 1 }]; } }
+    return [{ x: line('rLast', m, c) }];
+  }
+  // 그 포지션의 선수를 찾는다고 했을 때: 내줄 만한 선수가 있으면 조건을 붙여 답한다
+  const spare = (G, tid, m) => p => Rank.fair(G, p) / Math.max(0.3, AI.giveValue(G, p, tid)) + U.hrand(m.id + p.name + G.date) * 0.4;
+  function seekFor(G, tid, ok) {
+    const m = G.rank.mgrs[tid], v = spare(G, tid, m), all = L.roster(G, tid).filter(p => p.contract && ok(p)).sort((a, b) => b.ovr - a.ovr), one = (k, p) => ({ x: line(k, m, ctx(G, m, { p: p ? sn(p) : '' })) }); if (!open(G)) return [one('rClosed')];
+    for (const p of all.filter(p => p.ovr >= 70).sort((a, b) => v(b) - v(a)).slice(0, 3)) { const r = askFor(G, tid, p).find(x => x.o); if (r) return [one('rSell', p), r]; }
+    return [all[0] ? one('askNo', all[0]) : one('rDunno')];
+  }
+  const rankOf = (G, tid) => HM.Season.standings(G, G.teams[tid].conf).findIndex(x => x.t.tid === tid) + 1;
+  const whenTxt = d => d <= 0 ? '오늘' : d === 1 ? '내일' : `${d}일 뒤`;
+  const nextVs = (G, tid) => G.schedule.find(g => !g.played && g.date >= G.date && (g.h === G.userTid || g.a === G.userTid) && (tid === undefined || g.h === tid || g.a === tid));
+  const mvpOf = G => { let b = null, k = 0; for (const p of Object.values(G.players)) if (p.tid >= 0) { const l = HM.Season.seasonLine(p, G.season); if (l && l.gp > gp(G) * 0.6 && l.pts / l.gp > k) { k = l.pts / l.gp; b = p; } } return b && gp(G) >= 5 ? { p: sn(b), k: k.toFixed(1), tid: b.tid } : null; };
+  const lineLeft = G => open(G) && G.cal && G.cal.deadline && G.date <= G.cal.deadline ? U.dayDiff(G.date, G.cal.deadline) : -1;
+  const GIVE = /(줄게|줄 ?테|드릴|드림|줌|주면|보낼|보내 ?드|팔아|팝니다|팔게|팔까|팜|내놓|내놔 ?봅)/, TAKE = /(주세|주시|주실|줘|달라|주라|받|원해|원하|탐나|갖고|얼마)/;
+  function twin(t, his, mine) { if (!his || !mine || his.w !== mine.w) return [his, mine]; const h = TAKE.test(t) || !GIVE.test(t) && his.p.ovr >= mine.p.ovr; return h ? [his, null] : [null, mine]; }
+  const asks = (t, f) => Hear.DEAL.test(t) && !Hear.NOT.test(t) || !f.rest; // 이름만 썼거나 거래하자는 말인가
+  // 1:1 쪽지에 대한 답: [{x 문장, o 거래 카드}]. live: 경기 중에 건넨 말
+  function reply(G, tid, text, live) {
+    const m = G.rank.mgrs[tid], t = (text || '').trim(), w = Hear.what(t), c = ctx(G, m, {}), one = (k, x = {}) => [{ x: line(k, m, Object.assign({}, c, x)).replace(/다들 /g, '') }], best = L.roster(G, G.userTid).sort((a, b) => b.ovr - a.ovr), like = d => { m.fr = U.clamp((m.fr || 0) + d, -10, 10); };
+    if (w === 'swear') { like(-2); return one('swear'); }
+    if (w === 'bot') return one('bot');
+    if (live) { const k = w === 'meet' || w === 'hi' ? 'lStart' : w === 'wow' ? pick(['lol', 'ag']) : w === 'sad' ? pick(['cheer', 'lol']) : w === '' || w === 'ask' ? 'rOdd' : (KEY[w] || ['rOdd'])[0]; return one(k, w === 'taunt' ? { k: pctOf(G, tid) } : {}); }
+    const [his, mine] = twin(t, Hear.find(G, t, [tid]), Hear.find(G, t, [G.userTid]));
+    if (his && mine && asks(t, his)) return swap(G, tid, his.p, mine.p);
+    if (his && asks(t, his) && (TAKE.test(t) || !GIVE.test(t))) return askFor(G, tid, his.p);
+    if (mine && asks(t, mine)) return giveFor(G, tid, mine.p);
+    const pos = w !== 'keep' && Hear.seek(t); if (pos) return seekFor(G, tid, pos);
+    if (Hear.MORE.test(t) && w !== 'taunt') { const r = haggle(G, tid); if (r) return r; }
+    if (his && TALKY.has(w)) return one('rMyP', { p: sn(his.p) });
+    if (mine && TALKY.has(w)) return one('rYourP', { p: sn(mine.p) });
+    switch (w) {
+      case 'line': { const d = lineLeft(G); return d >= 0 ? one('line', { k: d }) : one('rClosed'); }
+      case 'pk': { const k = AI.livePicks(G, tid).filter(x => x.round === 1).sort((a, b) => a.season - b.season)[0]; return k ? askFor(G, tid, null, k) : one('rNoPk', { p: '지명권' }); }
+      case 'tac': return m.lv <= 1 ? one('rTac', { tac: tacTxt(m.lv ? G.teams[tid].tactics : Object.assign({}, m.style)) }) : one('rTacX');
+      case 'tip': { const d = m.lv ? weakOf(G) : null; return d ? one('rTip', { weak: d.label, k: d.rank }) : one('rNoTip'); }
+      case 'want': { const ps = best.slice(1, 8).sort((a, b) => AI.value(G, b, tid) * (0.8 + U.hrand(m.id + b.name) * 0.5) - AI.value(G, a, tid) * (0.8 + U.hrand(m.id + a.name) * 0.5)); if (!ps.length) return one('rOdd'); const g = open(G) ? giveFor(G, tid, ps[0]) : []; return one('rWant', { p: sn(ps[0]) }).concat(g[0] && g[0].o ? g : []); }
+      case 'sell': return seekFor(G, tid, p => p.ovr >= 72);
+      case 'when': { const g = nextVs(G, tid); return g ? one('rWhen', { w: whenTxt(U.dayDiff(G.date, g.date)) }) : one('rWhenNo'); }
+      case 'rank': { const k = rankOf(G, tid), r = L.rec(G, tid); return r.w + r.l < 3 ? one('rStill') : one(k <= 8 ? 'tHi' : 'tLo', { k }); }
+      case 'mvp': { const b = mvpOf(G); return b ? one('tMvp', b) : one('rDunno'); }
+      case 'top': { const a = HM.Season.standings(G)[0].t; return gp(G) < 3 || a.tid === tid ? one('rDunno') : one('tTop', { op: nickOf(G, a.tid), t: nick2(G, a.tid) }); }
+      case 'thx': return one('np', { q: best[0] ? sn(best[0]) : '' });
+      case 'taunt': like(-1); return one('rTaunt', { k: pctOf(G, tid) });
+    }
+    if (w === 'gg' || w === 'sorry') like(0.5); else if (w === 'praise') like(0.7); else if (w === 'fight' || w === 'fest') like(0.3);
+    return one((KEY[w] || ['rOdd'])[0]);
+  }
+  const pctOf = (G, tid) => { const r = L.rec(G, tid); return Math.round((r.w + 0.5) / (r.w + r.l + 1) * 100); };
   // 채팅방에서 내가 한 말에 대한 반응: [[감독, 문장, 쪽지로 보낼 답]]
   function roomReply(G, text) {
-    const t = (text || '').trim(), named = Object.values(G.rank.mgrs).find(m => t.includes(m.nick)), out = [], best = L.roster(G, G.userTid).sort((x, y) => y.ovr - x.ovr)[0], base = { q: best ? sn(best) : '', k: 50 }, add = (m, k, x) => { if (m) out.push(L1(G, m, k, Object.assign({}, base, x))); };
+    const t = (text || '').trim(), w = Hear.what(t), named = Object.values(G.rank.mgrs).find(m => t.includes(m.nick)), out = [], best = L.roster(G, G.userTid).sort((x, y) => y.ovr - x.ovr)[0], base = { q: best ? sn(best) : '', k: 50 }, add = (m, k, x) => { if (!m) return; const l = L1(G, m, k, Object.assign({}, base, x)); if (l && l[1] && !out.some(y => y[1].replace(/[ㅋㅎㅠ~!. ]+/g, '') === l[1].replace(/[ㅋㅎㅠ~!. ]+/g, ''))) out.push(l); };
     if (named) { const r = reply(G, tidOf(G, named.id), t.replace(named.nick, '')), card = r.find(x => x.o); return card ? [[named, line('ag', named, {}), r]] : r.map(x => [named, x.x]); }
     const a = some(G), b = some(G, [a]); if (!a) return out;
-    if (RE.swear.test(t)) { add(a, 'swear'); return out; }
-    if (RE.bot.test(t)) { add(a, 'bot'); return out; }
-    // 선수 이름을 부르면 그 선수의 감독이 쪽지로 조건을 보낸다
-    const tids = Object.keys(G.rank.mgrs).map(Number), p = (RE.sell.test(t) || RE.want.test(t) || /(주세|주실|줘|달라|얼마)/.test(t)) && findPlayer(G, t, tids);
-    if (p) { const m = G.rank.mgrs[p.tid], r = askFor(G, p.tid, p), card = r.find(x => x.o); return [card ? [m, line('wow', m, {}), r] : [m, r[0].x]]; }
-    const mine = findPlayer(G, t, [G.userTid]); if (mine && open(G)) { // 내 선수를 내놓으면 관심 있는 감독들이 쪽지를 보낸다
-      const l = HM.Deals.shop(G, [mine.pid], []).filter(x => G.rank.mgrs[x.t.tid]).slice(0, 2); for (const x of l) { const m = G.rank.mgrs[x.t.tid]; out.push([m, line(pick(['wow', 'rWant']), m, { p: sn(mine), me: G.rank.me.nick }), [{ x: line('rGive', m, ctx(G, m, { p: sn(mine) })), o: flip(G, x.o) }]]); } if (out.length) return out;
+    if (w === 'swear' || w === 'bot') { add(a, w); return out; }
+    const tids = Object.keys(G.rank.mgrs).map(Number), [his, mine] = twin(t, Hear.find(G, t, tids), Hear.find(G, t, [G.userTid]));
+    // 선수 이름을 부르며 거래를 꺼내면 그 선수의 감독이 쪽지로 조건을 보낸다. 내 선수를 내놓으면 관심 있는 감독들이 쪽지를 보낸다
+    if (mine && !(his && TAKE.test(t)) && asks(t, mine)) {
+      if (!open(G)) { add(a, 'rClosed'); return out; }
+      const l = HM.Deals.shop(G, [mine.p.pid], []).filter(x => G.rank.mgrs[x.t.tid]).slice(0, 2); for (const x of l) { const m = G.rank.mgrs[x.t.tid]; out.push([m, line(pick(['wow', 'rWant']), m, { p: sn(mine.p), me: G.rank.me.nick }), [{ x: line('rGive', m, ctx(G, m, { p: sn(mine.p) })), o: flip(G, x.o) }]]); }
+      if (!out.length) add(a, 'rPass', { p: sn(mine.p) }); return out;
     }
-    if (RE.tip.test(t)) { const w = weakOf(G), s = others(G).filter(m => m.lv >= 2); if (w && s.length) add(pick(s), 'rTip', { weak: w.label, k: w.rank }); else add(a, 'rNoTip'); return out; }
-    for (const [k, r, r2] of [['hi', 'rHi'], ['gg', 'rGg'], ['thx', 'np'], ['taunt', 'rTaunt', 'lol'], ['praise', 'thx', 'ag'], ['laugh', 'lol'], ['sorry', 'rSorry'], ['food', 'tFood', 'ag'], ['tac', 'rTacX', 'lol']]) if (RE[k].test(t)) { add(a, k === 'hi' && SAY[a.tone].hey ? 'hey' : r); if (b && coin(0.6)) add(b, r2 || r); return out; }
-    if (coin(0.85)) add(a, 'rOdd'); if (b && coin(0.25)) add(b, pick(['ag', 'lol'])); return out;
+    if (his && asks(t, his)) { const m = G.rank.mgrs[his.p.tid], r = askFor(G, his.p.tid, his.p), card = r.find(x => x.o); return [card ? [m, line('wow', m, {}), r] : [m, r[0].x]]; }
+    const pos = w !== 'keep' && Hear.seek(t); if (pos) { // 포지션을 구한다고 하면 여유가 있는 감독 두 명까지 쪽지를 보낸다
+      if (!open(G)) { add(a, 'rClosed'); return out; }
+      for (const m of U.shuffle(others(G)).slice(0, 12)) { const r = seekFor(G, tidOf(G, m.id), pos); if (r.length > 1) out.push([m, r[0].x, r.slice(1)]); if (out.length === 2) break; } if (!out.length) add(a, 'rDunno'); return out;
+    }
+    if (his && TALKY.has(w)) { add(G.rank.mgrs[his.p.tid], 'rMyP', { p: sn(his.p) }); if (b && coin(0.4)) add(some(G, [G.rank.mgrs[his.p.tid]]), 'ag'); return out; }
+    if (mine && TALKY.has(w)) { add(a, 'rYourP', { p: sn(mine.p) }); if (coin(0.35)) add(b, 'ag'); return out; }
+    switch (w) {
+      case 'line': { const d = lineLeft(G); add(a, d >= 0 ? 'line' : 'rClosed', { k: d }); return out; }
+      case 'when': { const g = nextVs(G), m = g && mgrOf(G, g.h === G.userTid ? g.a : g.h); if (m) add(m, 'rWhen', { w: whenTxt(U.dayDiff(G.date, g.date)) }); else add(a, 'rDunno'); return out; }
+      case 'rank': for (const m of [a, b]) if (m) { const k = rankOf(G, tidOf(G, m.id)); add(m, gp(G) < 3 ? 'rStill' : k <= 8 ? 'tHi' : 'tLo', { k }); if (coin(0.5)) break; } return out;
+      case 'mvp': { const x = mvpOf(G); add(a, x ? 'tMvp' : 'rDunno', x || {}); if (x && mgrOf(G, x.tid) && mgrOf(G, x.tid) !== a) add(mgrOf(G, x.tid), 'rMyP', x); return out; }
+      case 'top': { const x = HM.Season.standings(G)[0].t, h = mgrOf(G, x.tid), m = h === a ? b : a; if (gp(G) < 3 || !m) { add(a, 'rDunno'); return out; } add(m, 'tTop', { op: nickOf(G, x.tid), t: nick2(G, x.tid) }); if (h) add(h, 'thx'); return out; }
+      case 'tip': { const d = weakOf(G), s = others(G).filter(m => m.lv >= 2); if (d && s.length) add(pick(s), 'rTip', { weak: d.label, k: d.rank }); else add(a, 'rNoTip'); return out; }
+      case 'tac': add(a, 'rTacX'); if (coin(0.6)) add(b, 'lol'); return out;
+      case 'want': case 'sell': case 'pk': { // 누가 거래할 마음이 있나: 한 명이 쪽지를 보낸다
+        if (!open(G)) { add(a, 'rClosed'); return out; } for (const m of [a, b]) { if (!m) continue; const r = reply(G, tidOf(G, m.id), t), card = r.find(x => x.o); if (card) return [[m, r[0].x, [card === r[0] ? { x: line('rAsk', m, ctx(G, m, base)), o: card.o } : card]]]; } add(a, 'rDunno'); return out; }
+      case '': if (coin(0.85)) add(a, 'rOdd'); if (b && coin(0.25)) add(b, pick(['ag', 'lol'])); return out;
+    }
+    const [k1, k2] = KEY[w] || ['rOdd']; if (w === 'hush') { add(a, k1); return out; } add(a, (w === 'hi' || w === 'meet') && SAY[a.tone].hey ? 'hey' : k1); if (b && coin(w === 'hi' || w === 'meet' ? 0.7 : 0.45)) add(b, (w === 'hi' || w === 'meet') && SAY[b.tone].hey ? 'hey' : k2 || k1);
+    return out;
   }
 
-  HM.Talk = { persona, full, byId, tidOf, online, nick2, TEAM: TAGS, TONE, MIX, line, ctx, post, dm, unread, chatter, TOPIC, rivals, isRv, hello, game, trade, tradeMe, sign, hurt, drafted, draftDay, playoffs, left, joined, levelUp, tidy, daily, press, share, offer, answered, reply, askFor, giveFor, roomReply, tacTxt, weakOf, store, findPlayer, skelKo, sounds, open, some, sn, factOf, flip };
+  HM.Talk = { persona, full, byId, tidOf, online, nick2, TEAM: TAGS, TONE, MIX, line, ctx, post, dm, unread, chatter, TOPIC, rivals, isRv, hello, game, trade, tradeMe, sign, hurt, drafted, draftDay, playoffs, left, joined, levelUp, tidy, daily, press, share, offer, answered, reply, askFor, giveFor, roomReply, tacTxt, weakOf, store, haggle, open, some, sn, factOf, flip };
 })();
 
 </script>
@@ -9674,6 +9960,13 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     if (e.key === 'Escape' && App.modalOpen) App.closeModal();
   });
   App.acts.tab = el => { App.ui.tabs[el.dataset.group] = el.dataset.tab; App.rerender(); };
+  // 글을 써서 보내는 칸(채팅·댓글). 링크로 열면 틀 안이라 브라우저가 폼 제출을 막을 수 있어서, 제출이 아니라 단추의 click으로 받는다.
+  // 글자판의 보내기(엔터)도 브라우저가 이 단추의 click으로 바꿔 주고, 한글을 조합하는 중의 엔터는 알아서 거른다
+  App.onSend = (sel, fn) => {
+    const run = (e, f) => { if (!f || e.defaultPrevented) return; e.preventDefault(); fn(f, f.querySelector('input')); };
+    document.addEventListener('click', e => { const b = e.target.closest(sel + ' button'); if (b) run(e, b.form); });
+    document.addEventListener('submit', e => run(e, e.target.closest(sel)));
+  };
 
   // ---------- 저장 ----------
   // 이 기기에는 바로, 클라우드에는 1분에 한 번 모아서(앱을 내리거나 닫을 때·직접 저장할 때는 바로) 올린다
@@ -14605,7 +14898,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     const G = App.G, o = m.o, pl = ids => ids.map(x => G.players[x]).filter(Boolean).map(p => `<li>${App.ovr(p.ovr)}<span>${App.plink(p, p.name.length > 14 ? HM.Sim.shortName(p.name) : undefined)}<i>${p.pos} · ${App.age(p)}세${p.contract ? ' · ' + U.money(p.contract.amt) : ''}</i></span></li>`).join(''), pk = ids => ids.map(x => G.picks.find(k => k.id === x)).filter(Boolean).map(k => `<li>${I('cap')}<span>${App.pickName(k)}<i>${App.pickProj(k)}</i></span></li>`).join(''), cash = v => v ? `<li>${I('coin')}<span>현금 ${U.money(v)}</span></li>` : '';
     const side = (t, ps, ks, c) => `<div><b>${t}</b><ul>${pl(ps) + pk(ks) + cash(c) || '<li><i></i><span class="muted">없음</span></li>'}</ul></div>`;
     let judge = ''; if (!m.done && !(App.offerProblem(o) || {}).gone) { const v = AI.tradeDelta(G, o, G.userTid), d = v.gets - v.gives; judge = `<p class="small muted">수석 코치: ${d > 1.2 ? '우리에게 이득입니다.' : d > -0.8 ? '주고받는 것이 비슷합니다.' : '우리가 손해로 보입니다.'}</p>`; }
-    return `<div class="cm-o">${side('받는 것', o.ap, o.ak, o.ac)}${side('주는 것', o.bp, o.bk, o.bc)}${judge}${m.done ? `<p class="small done">${esc(m.done)}</p>` : `<div class="row"><button class="btn sm pri" data-act="chatOk" data-id="${id}" data-i="${m.i}">수락</button><button class="btn sm" data-act="chatNo" data-id="${id}" data-i="${m.i}">거절</button><button class="btn sm" data-act="chatEdit" data-id="${id}" data-i="${m.i}">고쳐서 제안</button></div>`}</div>`;
+    return `<div class="cm-o">${side('받는 것', o.ap, o.ak, o.ac)}${side('주는 것', o.bp, o.bk, o.bc)}${judge}${m.done ? `<p class="small done">${esc(m.done)}</p>` : `<div class="row"><button class="btn sm pri" data-act="chatOk" data-id="${id}" data-i="${m.i}">수락</button><button class="btn sm" data-act="chatNo" data-id="${id}" data-i="${m.i}">거절</button>${(m.up || 0) < 2 ? `<button class="btn sm" data-act="chatMore" data-id="${id}" data-i="${m.i}">더 요구</button>` : ''}<button class="btn sm" data-act="chatEdit" data-id="${id}" data-i="${m.i}">고쳐서 제안</button></div>`}</div>`;
   }
   // 기사 카드
   const clip = m => m.n ? `<a class="cm-nw" href="#/news/${m.n[0]}">${I('news')}<span><i>하드우드 뉴스</i>${esc(m.n[1])}</span></a>` : '';
@@ -14620,10 +14913,13 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
 
   // ---------- 그리기 ----------
   // 새 글만 아래에 덧붙인다. 위쪽을 읽고 있으면 자리를 지키고 단추로 알린다
+  const atEnd = (el, d) => el.scrollHeight - el.scrollTop - el.clientHeight < d;
+  const grow = window.ResizeObserver ? new ResizeObserver(es => { for (const { target: el } of es) if (el._end) el.scrollTop = el.scrollHeight; }) : null; // 글자판·아래 메뉴 때문에 높이가 바뀌어도 맨 아래를 보고 있었으면 그대로
   function paint(el, whole) {
-    const R = R_(), k = el.dataset.k, list = k === 'room' ? R.chat : R.dm[k] || [], first = whole || el._i === undefined, near = first || el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+    const R = R_(), k = el.dataset.k, list = k === 'room' ? R.chat : R.dm[k] || [], done = list.filter(m => m.done).length, first = whole || el._i === undefined || el._d !== done, near = whole || el._i === undefined || atEnd(el, 90), y = el.scrollTop;
+    if (el._i === undefined && grow) grow.observe(el); el._d = done; // 앞에 온 거래 카드가 닫혔으면 처음부터 다시 그린다
     const old = el.querySelector('.cm-t'); if (old) old.remove();
-    if (first) { el.innerHTML = list.length ? '' : `<div class="empty small">${k === 'room' ? '아직 조용합니다' : gone(k) ? '나눈 말이 없습니다' : '아직 나눈 말이 없습니다. 먼저 인사해 보세요'}</div>`; el._i = 0; }
+    if (first) { el.innerHTML = list.length ? '' : `<div class="empty small">${k === 'room' ? '아직 조용합니다' : gone(k) ? '나눈 말이 없습니다' : '아직 나눈 말이 없습니다. 인사를 건네거나, 선수 이름이나 포지션을 대고 거래를 물어보세요'}</div>`; el._i = 0; }
     const from = list.findIndex(m => m.i > el._i);
     if (from >= 0) {
       const em = el.querySelector(':scope > .empty'); if (em) em.remove();
@@ -14631,11 +14927,11 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
       while (el.childElementCount > 300) el.firstElementChild.remove();
     }
     const t = C.typing[k]; if (t) el.insertAdjacentHTML('beforeend', `<div class="cm-t">${esc(who(t).nick)}<span><i></i><i></i><i></i></span></div>`);
-    const more = el.parentNode.querySelector('.cl-new'); if (near) el.scrollTop = el.scrollHeight;
+    const more = el.parentNode.querySelector('.cl-new'); if (near) el.scrollTop = el.scrollHeight; else if (first) el.scrollTop = y; el._end = near;
     if (more) more.hidden = near || from < 0 && more.hidden;
     if (near && !document.hidden) { if (k === 'room') R.un.room = 0; else delete R.un[k]; }
   }
-  document.addEventListener('scroll', e => { const el = e.target; if (el.classList && el.classList.contains('cl') && el.scrollHeight - el.scrollTop - el.clientHeight < 40) { const b = el.parentNode.querySelector('.cl-new'); if (b && !b.hidden) { b.hidden = true; refresh(); } } }, { passive: true, capture: true });
+  document.addEventListener('scroll', e => { const el = e.target; if (!el.classList || !el.classList.contains('cl')) return; el._end = atEnd(el, 40); if (el._end) { const b = el.parentNode.querySelector('.cl-new'); if (b && !b.hidden) { b.hidden = true; refresh(); } } }, { passive: true, capture: true });
   A.chatDown = el => { const c = el.parentNode.querySelector('.cl'); c.scrollTop = c.scrollHeight; el.hidden = true; refresh(); };
   const logs = () => [...document.querySelectorAll('.cl')].filter(e => e.offsetParent !== null);
   const roomSeen = () => logs().some(e => e.dataset.k === 'room');
@@ -14645,7 +14941,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     ${gone(k) ? '<p class="cc-x">방을 떠난 감독에게는 쪽지를 보낼 수 없습니다.</p></div>' : say(k)}`;
   const say = k => `
     <div class="cc-q">${k === 'room' ? `<button class="t" data-act="chatPick" data-w="sell" data-k="room">${I('swap', 'sm')}선수 내놓기</button>` : `<button class="t" data-act="chatPick" data-w="ask" data-k="${k}">${I('swap', 'sm')}선수 달라고 하기</button><button class="t" data-act="chatPick" data-w="give" data-k="${k}">내 선수 내밀기</button>`}${SAYS[k === 'room' ? 'room' : 'dm'].map(x => `<button data-act="chatSay" data-k="${k}" data-x="${x}">${x}</button>`).join('')}</div>
-    <form class="cc-f" data-chat="${k}"><input type="text" maxlength="120" placeholder="${k === 'room' ? '모두에게 말하기' : '쪽지 쓰기'}" autocomplete="off" enterkeyhint="send" aria-label="${k === 'room' ? '모두에게 말하기' : '쪽지 쓰기'}"><button class="btn pri">보내기</button></form></div>`;
+    <form class="cc-f" data-chat="${k}"><input type="text" maxlength="120" placeholder="${k === 'room' ? '말하기 (예: 슈터 구해요)' : '쪽지 쓰기 (예: 센터 구해요)'}" autocomplete="off" enterkeyhint="send" aria-label="${k === 'room' ? '모두에게 말하기' : '쪽지 쓰기'}"><button class="btn pri">보내기</button></form></div>`;
   // 쪽지 목록: 최근에 말한 순서, 그 아래에 아직 말하지 않은 감독
   function threads(cur) {
     const G = App.G, R = R_(), ids = Object.keys(R.dm).filter(id => R.dm[id].length).sort((a, b) => R.dm[b][R.dm[b].length - 1].i - R.dm[a][R.dm[a].length - 1].i), rest = Object.values(R.mgrs).filter(m => !(R.dm[m.id] || []).length).sort((a, b) => b.rp - a.rp);
@@ -14720,7 +15016,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     const it = C.q[0];
     if (!it.typed) { it.typed = 1; C.typing.room = it.m.id; refresh(); return pump(wait(it.m, it.x)); }
     delete C.typing.room; C.q.shift(); Talk.post(G, it.m, it.x, { live: 1, force: it.re });
-    if (it.card) { for (const r of it.card) Talk.dm(G, it.m, r.x, r.o ? { o: r.o } : {}); Talk.post(G, null, `${Talk.full(it.m)} 님이 쪽지를 보냈습니다.`, { to: it.m.id, live: 1, quiet: 1 }); App.dirty(); }
+    if (it.card) { for (const r of it.card) Talk.dm(G, it.m, r.x, r.o ? { o: r.o, up: r.up } : {}); Talk.post(G, null, `${Talk.full(it.m)} 님이 쪽지를 보냈습니다.`, { to: it.m.id, live: 1, quiet: 1 }); App.dirty(); }
     refresh(); pump(C.q.length ? 500 + Math.random() * 1500 : gap());
   }
   pump(4000);
@@ -14732,7 +15028,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     let list = []; try { list = fn(); } catch (e) { console.error(e); }
     for (const r of list) {
       if (!r.x) continue; C.typing[k] = m.id; refresh(); await App.sleep(wait(m, r.x)); if (!here()) return;
-      delete C.typing[k]; Talk.dm(G, m, r.x, r.o ? { o: r.o } : {}); refresh();
+      delete C.typing[k]; Talk.dm(G, m, r.x, r.o ? { o: r.o, up: r.up } : {}); refresh();
       if (G.rank.un[k]) App.toast(`${m.nick}: ${r.x}`, 2800); await App.sleep(220);
     }
     App.dirty();
@@ -14752,9 +15048,12 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   App.chatSend = send;
   // 기사 화면에서 채팅방에 올리기
   App.chatShare = a => { if (!on()) return; const G = App.G; Talk.post(G, R_().me, '이 기사 보셨나요?', { live: 1, n: [a.i, a.h] }); C.q = Talk.share(G, a).filter(x => x[1]).map(([m, x]) => ({ G, m, x, re: 1 })); delete C.typing.room; refresh(); pump(900); App.dirty(); };
-  document.addEventListener('submit', e => { const f = e.target.closest('form[data-chat]'); if (!f) return; e.preventDefault(); const i = f.querySelector('input'); send(f.dataset.chat, i.value); i.value = ''; });
+  App.onSend('form[data-chat]', (f, i) => { send(f.dataset.chat, i.value); i.value = ''; });
   // 보내기를 눌러도 글자판이 닫히지 않게: 입력 칸이 초점을 잃으면 아래 막대가 나타나며 단추가 밀려 누름이 빗나간다
-  document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.cc-f button, .nw-w button, .cc-q button[data-act="chatSay"]')) e.preventDefault(); });
+  const STAY = '.cc-f button, .nw-w button, .cc-q button[data-act="chatSay"]', PRESS = 'button, a, [data-act]', writing = () => { const a = document.activeElement; return App.route.name === 'chat' && a && a.closest && a.closest('.cc-f') ? a : null; };
+  document.addEventListener('mousedown', e => { const t = e.target; if (t.closest && (t.closest(STAY) || writing() && t.closest(PRESS))) e.preventDefault(); });
+  // 글 쓰는 중에 다른 단추를 누르면 그 일을 먼저 하고 글자판을 닫는다(먼저 닫으면 화면이 밀려 엉뚱한 곳이 눌린다)
+  document.addEventListener('click', e => { const a = writing(); if (a && e.target !== a && e.target.closest && e.target.closest(PRESS) && !e.target.closest(STAY)) a.blur(); });
   A.chatSay = el => send(el.dataset.k, el.dataset.x);
   // 선수를 골라 달라고 하거나 내밀기
   A.chatPick = el => {
@@ -14783,6 +15082,8 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     if (!ok || App.G !== G || m.done) return;
     close(m, '트레이드가 성사되었습니다.'); Season.userTrade(G, o); App.toast('트레이드 성사!'); App.autosave(); App.rerender(); refresh(true);
   };
+  const MORE = ['조금만 더 얹어 주세요', '지명권 하나 더 주시면 생각해 볼게요', '조건이 조금 아쉬운데 더 안 될까요?'];
+  A.chatMore = el => { const m = find(el), G = App.G, id = el.dataset.id, tid = Talk.tidOf(G, +id), t = MORE[Math.floor(Math.random() * MORE.length)]; if (m) send(id, t, () => Talk.haggle(G, tid, m) || Talk.reply(G, tid, '안녕하세요')); };
   A.chatNo = el => { const m = find(el); if (!m) return; close(m, '거절했습니다.'); Talk.answered(App.G, m.o, false); refresh(true); };
   A.chatEdit = el => { const m = find(el); if (m) App.offerEdit(m.o); };
 
@@ -14929,7 +15230,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   // 상대 감독이 경기를 보며 한마디씩 한다. 전술을 바꾸면 눈치챌 수 있게 알린다
   const QUICK = ['잘 부탁드려요', '나이스', '와 이건 좀', 'ㅋㅋㅋ', '아직 안 끝났습니다', 'ㅅㄱㅅㄱ'];
   App.rankLive = lv => {
-    if (!on()) return; const G = App.G, op = lv.side ? lv.g.h : lv.g.a, m = Rank.mgr(G, op); if (!m) return; lv.op = { m, tid: op, list: [], busy: 0, at: 0, n: 0, run: 0, key: {} };
+    if (!on()) return; const G = App.G, op = lv.side ? lv.g.h : lv.g.a, m = Rank.mgr(G, op); if (!m) return; lv.op = { m, tid: op, list: [], q: [], busy: 0, at: 0, n: 0, run: 0, key: {} };
     lv.game.onBrain = (side, ch, tac) => {
       if (side === lv.side || lv.finished) return; const txt = ch.map(k => k === 'focus' ? HM.Adv.TXT.focus[tac.focus] : HM.Adv.TXT.def[tac.def]).filter(Boolean); if (!txt.length) return;
       lv.game.say(side, `상대 전술 변화: ${txt.join(', ')}`, 'coach'); if (Math.random() < 0.75) speak(lv, 'lTac', { tac: txt[txt.length - 1] }, 1);
@@ -14940,7 +15241,12 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     const o = lv.op, now = performance.now(); if (!o || App.live !== lv || !R_().set.talk || !force && (now - o.at < 14000 || o.n >= 12)) return;
     o.at = now; o.n++; say(lv, Talk.line(key, o.m, Talk.ctx(App.G, o.m, c || {})));
   }
-  function say(lv, x) { const o = lv.op; if (!x) return; o.busy = 1; draw(lv); setTimeout(() => { if (App.live !== lv) return; o.busy = 0; o.list.push([0, x]); o.nu = 1; draw(lv); }, U.clamp(500 + x.length * 40, 700, 2200)); }
+  // 상대는 한 번에 한 마디씩 쓴다. 쓰는 중에 할 말이 또 생기면 뒤에 줄을 세운다
+  function say(lv, x) { if (!x) return; lv.op.q.push(x); if (!lv.op.busy) type(lv); }
+  function type(lv) {
+    const o = lv.op, x = o.q.shift(); if (!x) return; o.busy = 1; draw(lv);
+    setTimeout(() => { if (App.live !== lv) return; o.busy = 0; o.list.push([0, x]); o.nu = 1; draw(lv); type(lv); }, U.clamp(500 + x.length * 40, 700, 2200));
+  }
   App.rankLiveTick = lv => {
     const o = lv && lv.op, g = lv && lv.game; if (!o || lv.finished) return; const me = lv.side, mg = g.score[1 - me] - g.score[me], rn = g.run;
     if (g.q === 3 && !o.key.half) { o.key.half = 1; speak(lv, mg >= 0 ? 'lHalfW' : 'lHalfL', { k: Math.abs(mg) }, 1); }
@@ -14956,8 +15262,8 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   App.rankLiveDraw = draw;
   A.lvTalk = () => { const o = App.live.op; o.open = !o.open; draw(App.live); };
   A.lvSay = el => {
-    const lv = App.live, o = lv.op, x = el.dataset.x; if (o.busy) return; o.list.push([1, x]); draw(lv);
-    setTimeout(() => { if (App.live !== lv) return; const r = Talk.reply(App.G, o.tid, x).filter(y => !y.o)[0]; if (r) say(lv, r.x); }, 500);
+    const lv = App.live, o = lv.op, x = el.dataset.x; o.list.push([1, x]); draw(lv); clearTimeout(o.ans); // 잇달아 누르면 마지막 말에 답한다
+    o.ans = setTimeout(() => { if (App.live !== lv) return; const r = Talk.reply(App.G, o.tid, x, 1)[0]; if (r) say(lv, r.x); }, 500);
   };
 
   // ---------- 경기 뒤 ----------
@@ -15080,9 +15386,8 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   }
   const redo = a => { const e = document.getElementById('nwcs'); if (e) e.innerHTML = comments(a); };
   A.nwLike = el => { const k = el.dataset.k, lk = App.ui.nwLk, a = Press.find(G_(), k.split('-')[0]); lk[k] = !lk[k]; if (a) redo(a); const b = document.querySelector(`#nwcs [data-k="${k}"]`); if (b) b.focus({ preventScroll: true }); };
-  document.addEventListener('submit', e => {
-    const f = e.target.closest('form[data-nw]'); if (!f) return; e.preventDefault();
-    const a = Press.find(G_(), f.dataset.nw), i = f.querySelector('input'); if (!a || !Press.write(G_(), a, i.value)) return;
+  App.onSend('form[data-nw]', (f, i) => {
+    const a = Press.find(G_(), f.dataset.nw); if (!a || !Press.write(G_(), a, i.value)) return;
     redo(a); App.dirty(); if (!App.phone()) { const n = document.querySelector('#nwcs input'); if (n) n.focus({ preventScroll: true }); }
   });
   // 랭크 모드: 기사를 채팅방에 올리면 다른 감독들이 한마디씩 한다

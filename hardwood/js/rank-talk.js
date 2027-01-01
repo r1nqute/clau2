@@ -2,7 +2,7 @@
 // 문장은 rank-lines.js의 말투 사전에서 고르고, 실제 기록(점수·순위·전술·트레이드 손익)을 끼워 넣어 그때 상황에 맞게 말한다
 (function () {
   const HM = globalThis.HM = globalThis.HM || {};
-  const U = HM.U, L = HM.L, AI = HM.AI, Sim = HM.Sim, Adv = HM.Adv, Rank = HM.Rank;
+  const U = HM.U, L = HM.L, AI = HM.AI, Sim = HM.Sim, Adv = HM.Adv, Rank = HM.Rank, Hear = HM.Hear;
   const { TONE, SAY, SCENE, COUNTER, NICK, NICK_LV, TAGS, PRO } = HM.Lines;
   const pick = a => a[Math.floor(Math.random() * a.length)], words = s => s.split(' '), coin = p => Math.random() < p;
 
@@ -292,35 +292,13 @@
   function offer(G, o, mid) { const m = G.rank.mgrs[o.a], p = starOf(G, o.bp); if (m) dm(G, m, line('offer', m, ctx(G, m, { p: p ? sn(p) : '지명권' })), { o, mid }); }
   function answered(G, o, ok) { const m = G.rank.mgrs[o.a === G.userTid ? o.b : o.a]; if (m && !ok) dm(G, m, line('no', m, ctx(G, m, {}))); }
 
-  // ---------- 선수 이름 알아듣기(영문·한글) ----------
-  const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[.’']/g, '');
-  const CHO = 'kknttlmppssxsssktph', JONG = ' kkknnntllllllllmppttNssktph'; // 소리를 몇 갈래로 묶어 비교한다(ㅇ 첫소리 x는 버린다)
-  function skelKo(w) { let o = ''; for (const ch of w) { const c = ch.charCodeAt(0) - 0xac00; if (c < 0 || c > 11171) continue; o += CHO[Math.floor(c / 588)]; const j = c % 28; if (j) o += JONG[j]; } return o.replace(/[x ]/g, '').replace(/(.)\1+/g, '$1'); }
-  function skelEn(w) {
-    let s = w.toLowerCase().normalize('NFC'); if (/[čćžšđ]/.test(s)) s = s.replace(/^j/, ''); // 슬라브 이름의 J는 소리가 없다
-    s = plain(s.replace(/[čćčć]/g, 'j').replace(/đ/g, 'j')).replace(/[^a-z]/g, '').replace(/^mc/, 'mk').replace(/^wr/, 'r').replace(/^kn/, 'n').replace(/^ge/, 'je').replace(/([aiou])gh/g, '$1').replace(/tch|ch|dg/g, 'j').replace(/sch|sh/g, 's').replace(/ph/g, 'f').replace(/^th/, 't').replace(/th/g, 's').replace(/ck|qu|q/g, 'k').replace(/x/g, 'ks').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/ng(?![aeiouy])/g, 'N').replace(/r(?![aeiouyr])/g, '').replace(/r/g, 'l').replace(/(.)h/g, '$1');
-    return s.replace(/[aeiouwy]/g, '').replace(/[bvf]/g, 'p').replace(/d/g, 't').replace(/g/g, 'k').replace(/[jz]/g, 's').replace(/(.)\1+/g, '$1');
-  }
-  const sounds = x => { const a = [x, x.replace(/ch/i, 'k'), x.replace(/^w(?!h)/i, 'v'), x.replace(/^wh/i, 'h'), x.replace(/l(?=m)/i, ''), x.replace(/([^t])t$/i, '$1')]; return [...new Set(a.map(skelEn))].filter(y => y.length >= 2); };
-  const ALIAS = { 아데토쿤보: 'Antetokounmpo', 쿤보: 'Antetokounmpo', 야니스: 'Antetokounmpo', 르브론: 'LeBron James', 릅신: 'LeBron James', 커리: 'Stephen Curry', 스테픈: 'Stephen Curry', 듀란트: 'Kevin Durant', 요키치: 'Nikola Jok', 돈치치: 'Luka Don', 루카: 'Luka Don', 웸반야마: 'Wembanyama', 웸비: 'Wembanyama', 웸비냐마: 'Wembanyama', 샤이: 'Gilgeous-Alexander', 길저스: 'Gilgeous-Alexander', 앤트맨: 'Anthony Edwards', 에드워즈: 'Anthony Edwards', 자모란트: 'Ja Morant', 카와이: 'Kawhi Leonard', 레너드: 'Kawhi Leonard', 조던: 'Michael Jordan', 매직: 'Magic Johnson', 버드: 'Larry Bird', 코비: 'Kobe Bryant', 샤크: "Shaquille O'Neal", 오닐: "O'Neal", 노비츠키: 'Dirk Nowitzki', 덕노: 'Dirk Nowitzki', 유잉: 'Patrick Ewing', 웨이드: 'Dwyane Wade', 아이버슨: 'Allen Iverson', 카림: 'Kareem Abdul-Jabbar', 닥터제이: 'Julius Erving', 티맥: 'Tracy McGrady', 포르징기스: 'Kristaps Porzi', 타운스: 'Karl-Anthony Towns', 플래그: 'Cooper Flagg', 라멜로: 'LaMelo Ball', 자이언: 'Zion Williamson', 그리핀: 'Blake Griffin', 야오밍: 'Yao Ming', 로드맨: 'Dennis Rodman', 드로잔: 'DeMar DeRozan' };
-  const STOP = /^(주세|주시|주면|줘|주실|팔|파실|트레이|안녕|선수|얼마|어때|어떻|누구|누가|바꿔|바꾸|원해|원하|있|없|제발|혹시|저는|저희|나는|우리|감독|구단|농구|경기|수고|감사|진짜|정말|이번|다음|오늘|내일|시즌|우승|지명|라운|전술|작전|약점|알려|도와|지금|그냥|같이|좋|싫|아니|이거|그거|저거|제안|거래|관심|탐나|필요|데려|보내|받)/;
-  function findPlayer(G, text, tids) {
-    const ps = tids.flatMap(t => L.roster(G, t)), t = plain(text), c = [];
-    for (const p of ps) { const f = plain(p.name), s = plain(sn(p)); if (t.includes(f)) c.push([p, 50 + f.length]); else if (s.length >= 3 && new RegExp(`(^|[^a-z])${s.replace(/[^a-z]/g, '.')}($|[^a-z])`).test(t)) c.push([p, 30 + s.length]); }
-    const ko = text.match(/[가-힣]{2,}/g) || [], flat = text.replace(/\s/g, '');
-    for (const k in ALIAS) if (flat.includes(k)) for (const p of ps) if (plain(p.name).includes(plain(ALIAS[k]))) c.push([p, 25 + k.length]);
-    for (const w of ko) if (!STOP.test(w)) for (let cut = 0; cut <= 3 && w.length - cut >= 2; cut++) { const sk = skelKo(w.slice(0, w.length - cut)); if (sk.length >= 2) for (const p of ps) if (sn(p).replace(/ (Jr|Sr)\.?| I+$/g, '').split(/[ -]/).some(x => sounds(x).includes(sk))) c.push([p, 8 + sk.length * 2 - cut]); }
-    return c.sort((a, b) => b[1] - a[1] || b[0].ovr - a[0].ovr).map(x => x[0])[0] || null;
-  }
-
   // ---------- 내 말에 답하기 ----------
-  const RE = {
-    bot: /(ai|에이아이|인공지능|봇|로봇|컴퓨터|사람).{0,8}(야|냐|이야|인가|임|맞|예요|에요|세요|\?)|진짜 사람/i, swear: /(시발|씨발|병신|ㅅㅂ|ㅂㅅ|지랄|ㅈㄹ|꺼져|닥쳐|미친놈|미친년|새끼)/,
-    hi: /(안녕|하이|ㅎㅇ|반가|헬로|hello|hi\b)/i, gg: /(수고|ㅅㄱ|gg|ㅈㅈ|좋은 경기|고생)/i, thx: /(고마|감사|ㄳ|ㄱㅅ|땡큐)/, sorry: /(미안|죄송|ㅈㅅ)/,
-    taunt: /(못하|허접|쉽네|쉬웠|약하|이겨 ?줄|각오|박살|밟아|털어|발라|질 준비|덤벼|쫄)/, praise: /(잘하|대단|최고|멋지|축하|ㅊㅋ|ㅊㅊ|부럽|고수)/, laugh: /^[ㅋㅎ\s~!.]+$/,
-    tac: /(전술|작전|수비 ?방식|템포)/, tip: /(팁|조언|알려|어떻게|약점|뭐가 문제|도와|방법|비결)/, pk: /(지명권|드래프트 ?픽|1라)/, food: /(배고|밥|저녁|점심|아침|먹|치킨|라면|떡볶|피자)/,
-    want: /(원해|원하|필요해|탐나|관심 ?있|누구 ?줄|뭐 ?줄까|누가 좋)/, sell: /(팔|매물|내놓|정리할|줄 ?수 ?있|살 ?수|거래|트레이드|교환)/,
+  // 내 말의 뜻마다 어떤 대답을 하나(두 번째는 채팅방에서 옆 사람이 거드는 말). 뜻은 rank-hear.js가 가린다
+  const KEY = {
+    gg: ['rGg'], xmas: ['tXmas'], new: ['tNew'], fest: ['rFest'], night: ['rNight'], thx: ['np'], sorry: ['rSorry'], taunt: ['rTaunt', 'lol'], meet: ['rHi'], hi: ['rHi'], fight: ['rFight'], soft: ['rSoft', 'lol'], still: ['rStill', 'ag'], praise: ['thx', 'ag'],
+    cheer: ['cheer'], sad: ['cheer'], glad: ['envy', 'wow'], money: ['ag'], wow: ['lol', 'ag'], laugh: ['lol'], food: ['tFood', 'ag'], life: ['rLife'], yes: ['ag'], no: ['tease', 'lol'], hush: ['rHush'], ok: ['rOk'], keep: ['no'], ask: ['rDunno'],
   };
+  const TALKY = new Set(['', 'ask', 'praise', 'glad', 'sad', 'wow', 'laugh', 'no', 'yes', 'life', 'still', 'soft', 'rank', 'cheer', 'money', 'tip', 'top']); // 선수 이름과 함께 나오면 그 선수 이야기로 받는다
   // 거래 카드는 늘 '상대가 a, 내가 b'로 맞춘다
   const flip = (G, o) => o.a === G.userTid ? { a: o.b, b: o.a, ap: o.bp, bp: o.ap, ak: o.bk, bk: o.ak, ac: o.bc || 0, bc: o.ac || 0 } : o;
   // 내가 내줄 것을 사람처럼 단순하게 고른다: 선수 한두 명에 지명권 몇 장까지. 상대가 받아들이는 것 가운데 내가 잃는 값이 가장 작은 조건
@@ -340,7 +318,7 @@
   function askFor(G, tid, p, pk) {
     const m = G.rank.mgrs[tid], c = ctx(G, m, { p: pk ? `${pk.season} 1라운드 지명권` : sn(p) }), S = k => ({ x: line(k, m, c) }); if (!open(G)) return [S('rClosed')];
     let o = simple(G, tid, p, pk); if (!o) { o = AI.balance(G, { a: G.userTid, b: tid, ap: [], bp: p ? [p.pid] : [], ak: [], bk: pk ? [pk.id] : [] }, tid); if (o && (o.bp.length > 3 || o.ap.length + o.ak.length > 4 || Rank.fairSide(G, o.ap, o.ak) - Rank.fairSide(G, o.bp, o.bk) > 2.5)) o = null; } // 너무 복잡하거나 크게 기우는 거래는 없던 일로
-    if (!o) return [S('rNo')];
+    if (!o) return [S(pk ? 'rNoPk' : 'rNo')];
     return ((m.burn || 0) > 0.1 ? [S('rBurn')] : []).concat(Object.assign(S('rAsk'), { o: flip(G, o) }));
   }
   // 내 선수를 내밀었을 때: 무엇을 줄 수 있는지
@@ -348,45 +326,101 @@
     const m = G.rank.mgrs[tid], c = ctx(G, m, { p: sn(p) }); if (!open(G)) return [{ x: line('rClosed', m, c) }];
     const r = HM.Deals.shop(G, [p.pid], [], 'best', tid)[0]; return r ? [{ x: line('rGive', m, c), o: flip(G, r.o) }] : [{ x: line('rPass', m, c) }];
   }
-  // 1:1 쪽지에 대한 답: [{x 문장, o 거래 카드}]
-  function reply(G, tid, text) {
-    const m = G.rank.mgrs[tid], t = (text || '').trim(), c = ctx(G, m, {}), one = (k, x = {}) => [{ x: line(k, m, Object.assign({}, c, x)) }], best = L.roster(G, G.userTid).sort((a, b) => b.ovr - a.ovr), like = d => { m.fr = U.clamp((m.fr || 0) + d, -10, 10); };
-    if (RE.swear.test(t)) { like(-2); return one('swear'); }
-    if (RE.bot.test(t)) return one('bot');
-    const yours = findPlayer(G, t, [tid]), mine = findPlayer(G, t, [G.userTid]);
-    if (yours && !(mine && /(줄게|드릴|드림|줌|주면|보낼|보내 ?드)/.test(t) && !/(주세|주시|줘|달라|주라)/.test(t))) return askFor(G, tid, yours);
-    if (mine) return giveFor(G, tid, mine);
-    if (RE.pk.test(t)) { const k = AI.livePicks(G, tid).filter(x => x.round === 1).sort((a, b) => a.season - b.season)[0]; return k ? askFor(G, tid, null, k) : one('rNo', { p: '지명권' }); }
-    if (RE.tac.test(t)) return m.lv <= 1 ? one('rTac', { tac: tacTxt(m.lv ? G.teams[tid].tactics : Object.assign({}, m.style)) }) : one('rTacX');
-    if (RE.tip.test(t)) { const w = m.lv ? weakOf(G) : null; return w ? one('rTip', { weak: w.label, k: w.rank }).concat(one('ag').slice(0, 0)) : one('rNoTip'); }
-    if (RE.want.test(t)) { const ps = best.slice(1, 8).sort((a, b) => AI.value(G, b, tid) * (0.8 + U.hrand(m.id + b.name) * 0.5) - AI.value(G, a, tid) * (0.8 + U.hrand(m.id + a.name) * 0.5)); if (!ps.length) return one('rOdd'); const g = open(G) ? giveFor(G, tid, ps[0]) : []; return one('rWant', { p: sn(ps[0]) }).concat(g[0] && g[0].o ? g : []); }
-    if (RE.sell.test(t)) { if (!open(G)) return one('rClosed'); const v = p => Rank.fair(G, p) / Math.max(0.3, AI.giveValue(G, p, tid)) + U.hrand(m.id + p.name + G.date) * 0.4, ps = L.roster(G, tid).filter(p => p.ovr >= 72).sort((a, b) => v(b) - v(a)); return ps.length ? one('rSell', { p: sn(ps[0]) }).concat(askFor(G, tid, ps[0]).slice(-1)) : one('rOdd'); }
-    if (RE.gg.test(t)) { like(0.5); return one('rGg'); }
-    if (RE.thx.test(t)) return one('np', { q: best[0] ? sn(best[0]) : '' });
-    if (RE.sorry.test(t)) { like(0.5); return one('rSorry'); }
-    if (RE.taunt.test(t)) { like(-1); const r = L.rec(G, tid); return one('rTaunt', { k: Math.round((r.w + 0.5) / (r.w + r.l + 1) * 100) }); }
-    if (RE.praise.test(t)) { like(0.7); return one('thx'); }
-    if (RE.hi.test(t)) return one('rHi');
-    if (RE.laugh.test(t)) return one('lol');
-    return RE.food.test(t) ? one('tFood') : one('rOdd');
+  // 둘을 맞바꾸자고 했을 때: 그대로 되면 그 조건으로, 모자라면 더 필요한 것을 붙여서
+  function swap(G, tid, his, mine) {
+    const m = G.rank.mgrs[tid], c = ctx(G, m, { p: sn(his) }); if (!open(G)) return [{ x: line('rClosed', m, c) }];
+    const o = { a: G.userTid, b: tid, ap: [mine.pid], bp: [his.pid], ak: [], bk: [] }; if (AI.aiAccepts(G, o, tid).ok) return [{ x: line('deal', m, c), o: flip(G, o) }];
+    const n = AI.balance(G, o, tid); return n && n.ap.length + n.ak.length <= 4 && n.bp.length <= 3 ? [{ x: line('rAsk', m, c), o: flip(G, n) }] : [{ x: line('rNo', m, c) }];
   }
+  // 방금 온 조건이 아쉽다고 하면 지명권을 하나 더 얹어 본다(두 번까지)
+  function haggle(G, tid, at) {
+    const m = G.rank.mgrs[tid], old = at || (store(G).dm[m.id] || []).filter(x => x.o && !x.m).slice(-1)[0]; if (!old || old.done || !at && U.dayDiff(old.d, G.date) > 3) return null; if (!open(G)) return [{ x: line('rClosed', m, ctx(G, m, {})) }];
+    const o = old.o, c = ctx(G, m, {}), up = old.up || 0, ks = up >= 2 ? [] : AI.livePicks(G, tid).filter(k => !o.ak.includes(k.id)).sort((a, b) => Rank.fairPick(G, a) - Rank.fairPick(G, b));
+    for (const k of ks.slice(0, 5)) { const n = Object.assign({}, o, { ak: o.ak.concat(k.id) }); if (AI.aiAccepts(G, n, tid).ok) { old.done = '조건이 바뀌었습니다.'; const x = old.mid && G.inbox.find(y => y.id === old.mid); if (x && !x.done) x.done = '쪽지에서 조건이 바뀌었습니다.'; return [{ x: line('rMore', m, Object.assign(c, { p: `${k.season} ${k.round}라운드 지명권` })), o: n, up: up + 1 }]; } }
+    return [{ x: line('rLast', m, c) }];
+  }
+  // 그 포지션의 선수를 찾는다고 했을 때: 내줄 만한 선수가 있으면 조건을 붙여 답한다
+  const spare = (G, tid, m) => p => Rank.fair(G, p) / Math.max(0.3, AI.giveValue(G, p, tid)) + U.hrand(m.id + p.name + G.date) * 0.4;
+  function seekFor(G, tid, ok) {
+    const m = G.rank.mgrs[tid], v = spare(G, tid, m), all = L.roster(G, tid).filter(p => p.contract && ok(p)).sort((a, b) => b.ovr - a.ovr), one = (k, p) => ({ x: line(k, m, ctx(G, m, { p: p ? sn(p) : '' })) }); if (!open(G)) return [one('rClosed')];
+    for (const p of all.filter(p => p.ovr >= 70).sort((a, b) => v(b) - v(a)).slice(0, 3)) { const r = askFor(G, tid, p).find(x => x.o); if (r) return [one('rSell', p), r]; }
+    return [all[0] ? one('askNo', all[0]) : one('rDunno')];
+  }
+  const rankOf = (G, tid) => HM.Season.standings(G, G.teams[tid].conf).findIndex(x => x.t.tid === tid) + 1;
+  const whenTxt = d => d <= 0 ? '오늘' : d === 1 ? '내일' : `${d}일 뒤`;
+  const nextVs = (G, tid) => G.schedule.find(g => !g.played && g.date >= G.date && (g.h === G.userTid || g.a === G.userTid) && (tid === undefined || g.h === tid || g.a === tid));
+  const mvpOf = G => { let b = null, k = 0; for (const p of Object.values(G.players)) if (p.tid >= 0) { const l = HM.Season.seasonLine(p, G.season); if (l && l.gp > gp(G) * 0.6 && l.pts / l.gp > k) { k = l.pts / l.gp; b = p; } } return b && gp(G) >= 5 ? { p: sn(b), k: k.toFixed(1), tid: b.tid } : null; };
+  const lineLeft = G => open(G) && G.cal && G.cal.deadline && G.date <= G.cal.deadline ? U.dayDiff(G.date, G.cal.deadline) : -1;
+  const GIVE = /(줄게|줄 ?테|드릴|드림|줌|주면|보낼|보내 ?드|팔아|팝니다|팔게|팔까|팜|내놓|내놔 ?봅)/, TAKE = /(주세|주시|주실|줘|달라|주라|받|원해|원하|탐나|갖고|얼마)/;
+  function twin(t, his, mine) { if (!his || !mine || his.w !== mine.w) return [his, mine]; const h = TAKE.test(t) || !GIVE.test(t) && his.p.ovr >= mine.p.ovr; return h ? [his, null] : [null, mine]; }
+  const asks = (t, f) => Hear.DEAL.test(t) && !Hear.NOT.test(t) || !f.rest; // 이름만 썼거나 거래하자는 말인가
+  // 1:1 쪽지에 대한 답: [{x 문장, o 거래 카드}]. live: 경기 중에 건넨 말
+  function reply(G, tid, text, live) {
+    const m = G.rank.mgrs[tid], t = (text || '').trim(), w = Hear.what(t), c = ctx(G, m, {}), one = (k, x = {}) => [{ x: line(k, m, Object.assign({}, c, x)).replace(/다들 /g, '') }], best = L.roster(G, G.userTid).sort((a, b) => b.ovr - a.ovr), like = d => { m.fr = U.clamp((m.fr || 0) + d, -10, 10); };
+    if (w === 'swear') { like(-2); return one('swear'); }
+    if (w === 'bot') return one('bot');
+    if (live) { const k = w === 'meet' || w === 'hi' ? 'lStart' : w === 'wow' ? pick(['lol', 'ag']) : w === 'sad' ? pick(['cheer', 'lol']) : w === '' || w === 'ask' ? 'rOdd' : (KEY[w] || ['rOdd'])[0]; return one(k, w === 'taunt' ? { k: pctOf(G, tid) } : {}); }
+    const [his, mine] = twin(t, Hear.find(G, t, [tid]), Hear.find(G, t, [G.userTid]));
+    if (his && mine && asks(t, his)) return swap(G, tid, his.p, mine.p);
+    if (his && asks(t, his) && (TAKE.test(t) || !GIVE.test(t))) return askFor(G, tid, his.p);
+    if (mine && asks(t, mine)) return giveFor(G, tid, mine.p);
+    const pos = w !== 'keep' && Hear.seek(t); if (pos) return seekFor(G, tid, pos);
+    if (Hear.MORE.test(t) && w !== 'taunt') { const r = haggle(G, tid); if (r) return r; }
+    if (his && TALKY.has(w)) return one('rMyP', { p: sn(his.p) });
+    if (mine && TALKY.has(w)) return one('rYourP', { p: sn(mine.p) });
+    switch (w) {
+      case 'line': { const d = lineLeft(G); return d >= 0 ? one('line', { k: d }) : one('rClosed'); }
+      case 'pk': { const k = AI.livePicks(G, tid).filter(x => x.round === 1).sort((a, b) => a.season - b.season)[0]; return k ? askFor(G, tid, null, k) : one('rNoPk', { p: '지명권' }); }
+      case 'tac': return m.lv <= 1 ? one('rTac', { tac: tacTxt(m.lv ? G.teams[tid].tactics : Object.assign({}, m.style)) }) : one('rTacX');
+      case 'tip': { const d = m.lv ? weakOf(G) : null; return d ? one('rTip', { weak: d.label, k: d.rank }) : one('rNoTip'); }
+      case 'want': { const ps = best.slice(1, 8).sort((a, b) => AI.value(G, b, tid) * (0.8 + U.hrand(m.id + b.name) * 0.5) - AI.value(G, a, tid) * (0.8 + U.hrand(m.id + a.name) * 0.5)); if (!ps.length) return one('rOdd'); const g = open(G) ? giveFor(G, tid, ps[0]) : []; return one('rWant', { p: sn(ps[0]) }).concat(g[0] && g[0].o ? g : []); }
+      case 'sell': return seekFor(G, tid, p => p.ovr >= 72);
+      case 'when': { const g = nextVs(G, tid); return g ? one('rWhen', { w: whenTxt(U.dayDiff(G.date, g.date)) }) : one('rWhenNo'); }
+      case 'rank': { const k = rankOf(G, tid), r = L.rec(G, tid); return r.w + r.l < 3 ? one('rStill') : one(k <= 8 ? 'tHi' : 'tLo', { k }); }
+      case 'mvp': { const b = mvpOf(G); return b ? one('tMvp', b) : one('rDunno'); }
+      case 'top': { const a = HM.Season.standings(G)[0].t; return gp(G) < 3 || a.tid === tid ? one('rDunno') : one('tTop', { op: nickOf(G, a.tid), t: nick2(G, a.tid) }); }
+      case 'thx': return one('np', { q: best[0] ? sn(best[0]) : '' });
+      case 'taunt': like(-1); return one('rTaunt', { k: pctOf(G, tid) });
+    }
+    if (w === 'gg' || w === 'sorry') like(0.5); else if (w === 'praise') like(0.7); else if (w === 'fight' || w === 'fest') like(0.3);
+    return one((KEY[w] || ['rOdd'])[0]);
+  }
+  const pctOf = (G, tid) => { const r = L.rec(G, tid); return Math.round((r.w + 0.5) / (r.w + r.l + 1) * 100); };
   // 채팅방에서 내가 한 말에 대한 반응: [[감독, 문장, 쪽지로 보낼 답]]
   function roomReply(G, text) {
-    const t = (text || '').trim(), named = Object.values(G.rank.mgrs).find(m => t.includes(m.nick)), out = [], best = L.roster(G, G.userTid).sort((x, y) => y.ovr - x.ovr)[0], base = { q: best ? sn(best) : '', k: 50 }, add = (m, k, x) => { if (m) out.push(L1(G, m, k, Object.assign({}, base, x))); };
+    const t = (text || '').trim(), w = Hear.what(t), named = Object.values(G.rank.mgrs).find(m => t.includes(m.nick)), out = [], best = L.roster(G, G.userTid).sort((x, y) => y.ovr - x.ovr)[0], base = { q: best ? sn(best) : '', k: 50 }, add = (m, k, x) => { if (!m) return; const l = L1(G, m, k, Object.assign({}, base, x)); if (l && l[1] && !out.some(y => y[1].replace(/[ㅋㅎㅠ~!. ]+/g, '') === l[1].replace(/[ㅋㅎㅠ~!. ]+/g, ''))) out.push(l); };
     if (named) { const r = reply(G, tidOf(G, named.id), t.replace(named.nick, '')), card = r.find(x => x.o); return card ? [[named, line('ag', named, {}), r]] : r.map(x => [named, x.x]); }
     const a = some(G), b = some(G, [a]); if (!a) return out;
-    if (RE.swear.test(t)) { add(a, 'swear'); return out; }
-    if (RE.bot.test(t)) { add(a, 'bot'); return out; }
-    // 선수 이름을 부르면 그 선수의 감독이 쪽지로 조건을 보낸다
-    const tids = Object.keys(G.rank.mgrs).map(Number), p = (RE.sell.test(t) || RE.want.test(t) || /(주세|주실|줘|달라|얼마)/.test(t)) && findPlayer(G, t, tids);
-    if (p) { const m = G.rank.mgrs[p.tid], r = askFor(G, p.tid, p), card = r.find(x => x.o); return [card ? [m, line('wow', m, {}), r] : [m, r[0].x]]; }
-    const mine = findPlayer(G, t, [G.userTid]); if (mine && open(G)) { // 내 선수를 내놓으면 관심 있는 감독들이 쪽지를 보낸다
-      const l = HM.Deals.shop(G, [mine.pid], []).filter(x => G.rank.mgrs[x.t.tid]).slice(0, 2); for (const x of l) { const m = G.rank.mgrs[x.t.tid]; out.push([m, line(pick(['wow', 'rWant']), m, { p: sn(mine), me: G.rank.me.nick }), [{ x: line('rGive', m, ctx(G, m, { p: sn(mine) })), o: flip(G, x.o) }]]); } if (out.length) return out;
+    if (w === 'swear' || w === 'bot') { add(a, w); return out; }
+    const tids = Object.keys(G.rank.mgrs).map(Number), [his, mine] = twin(t, Hear.find(G, t, tids), Hear.find(G, t, [G.userTid]));
+    // 선수 이름을 부르며 거래를 꺼내면 그 선수의 감독이 쪽지로 조건을 보낸다. 내 선수를 내놓으면 관심 있는 감독들이 쪽지를 보낸다
+    if (mine && !(his && TAKE.test(t)) && asks(t, mine)) {
+      if (!open(G)) { add(a, 'rClosed'); return out; }
+      const l = HM.Deals.shop(G, [mine.p.pid], []).filter(x => G.rank.mgrs[x.t.tid]).slice(0, 2); for (const x of l) { const m = G.rank.mgrs[x.t.tid]; out.push([m, line(pick(['wow', 'rWant']), m, { p: sn(mine.p), me: G.rank.me.nick }), [{ x: line('rGive', m, ctx(G, m, { p: sn(mine.p) })), o: flip(G, x.o) }]]); }
+      if (!out.length) add(a, 'rPass', { p: sn(mine.p) }); return out;
     }
-    if (RE.tip.test(t)) { const w = weakOf(G), s = others(G).filter(m => m.lv >= 2); if (w && s.length) add(pick(s), 'rTip', { weak: w.label, k: w.rank }); else add(a, 'rNoTip'); return out; }
-    for (const [k, r, r2] of [['hi', 'rHi'], ['gg', 'rGg'], ['thx', 'np'], ['taunt', 'rTaunt', 'lol'], ['praise', 'thx', 'ag'], ['laugh', 'lol'], ['sorry', 'rSorry'], ['food', 'tFood', 'ag'], ['tac', 'rTacX', 'lol']]) if (RE[k].test(t)) { add(a, k === 'hi' && SAY[a.tone].hey ? 'hey' : r); if (b && coin(0.6)) add(b, r2 || r); return out; }
-    if (coin(0.85)) add(a, 'rOdd'); if (b && coin(0.25)) add(b, pick(['ag', 'lol'])); return out;
+    if (his && asks(t, his)) { const m = G.rank.mgrs[his.p.tid], r = askFor(G, his.p.tid, his.p), card = r.find(x => x.o); return [card ? [m, line('wow', m, {}), r] : [m, r[0].x]]; }
+    const pos = w !== 'keep' && Hear.seek(t); if (pos) { // 포지션을 구한다고 하면 여유가 있는 감독 두 명까지 쪽지를 보낸다
+      if (!open(G)) { add(a, 'rClosed'); return out; }
+      for (const m of U.shuffle(others(G)).slice(0, 12)) { const r = seekFor(G, tidOf(G, m.id), pos); if (r.length > 1) out.push([m, r[0].x, r.slice(1)]); if (out.length === 2) break; } if (!out.length) add(a, 'rDunno'); return out;
+    }
+    if (his && TALKY.has(w)) { add(G.rank.mgrs[his.p.tid], 'rMyP', { p: sn(his.p) }); if (b && coin(0.4)) add(some(G, [G.rank.mgrs[his.p.tid]]), 'ag'); return out; }
+    if (mine && TALKY.has(w)) { add(a, 'rYourP', { p: sn(mine.p) }); if (coin(0.35)) add(b, 'ag'); return out; }
+    switch (w) {
+      case 'line': { const d = lineLeft(G); add(a, d >= 0 ? 'line' : 'rClosed', { k: d }); return out; }
+      case 'when': { const g = nextVs(G), m = g && mgrOf(G, g.h === G.userTid ? g.a : g.h); if (m) add(m, 'rWhen', { w: whenTxt(U.dayDiff(G.date, g.date)) }); else add(a, 'rDunno'); return out; }
+      case 'rank': for (const m of [a, b]) if (m) { const k = rankOf(G, tidOf(G, m.id)); add(m, gp(G) < 3 ? 'rStill' : k <= 8 ? 'tHi' : 'tLo', { k }); if (coin(0.5)) break; } return out;
+      case 'mvp': { const x = mvpOf(G); add(a, x ? 'tMvp' : 'rDunno', x || {}); if (x && mgrOf(G, x.tid) && mgrOf(G, x.tid) !== a) add(mgrOf(G, x.tid), 'rMyP', x); return out; }
+      case 'top': { const x = HM.Season.standings(G)[0].t, h = mgrOf(G, x.tid), m = h === a ? b : a; if (gp(G) < 3 || !m) { add(a, 'rDunno'); return out; } add(m, 'tTop', { op: nickOf(G, x.tid), t: nick2(G, x.tid) }); if (h) add(h, 'thx'); return out; }
+      case 'tip': { const d = weakOf(G), s = others(G).filter(m => m.lv >= 2); if (d && s.length) add(pick(s), 'rTip', { weak: d.label, k: d.rank }); else add(a, 'rNoTip'); return out; }
+      case 'tac': add(a, 'rTacX'); if (coin(0.6)) add(b, 'lol'); return out;
+      case 'want': case 'sell': case 'pk': { // 누가 거래할 마음이 있나: 한 명이 쪽지를 보낸다
+        if (!open(G)) { add(a, 'rClosed'); return out; } for (const m of [a, b]) { if (!m) continue; const r = reply(G, tidOf(G, m.id), t), card = r.find(x => x.o); if (card) return [[m, r[0].x, [card === r[0] ? { x: line('rAsk', m, ctx(G, m, base)), o: card.o } : card]]]; } add(a, 'rDunno'); return out; }
+      case '': if (coin(0.85)) add(a, 'rOdd'); if (b && coin(0.25)) add(b, pick(['ag', 'lol'])); return out;
+    }
+    const [k1, k2] = KEY[w] || ['rOdd']; if (w === 'hush') { add(a, k1); return out; } add(a, (w === 'hi' || w === 'meet') && SAY[a.tone].hey ? 'hey' : k1); if (b && coin(w === 'hi' || w === 'meet' ? 0.7 : 0.45)) add(b, (w === 'hi' || w === 'meet') && SAY[b.tone].hey ? 'hey' : k2 || k1);
+    return out;
   }
 
-  HM.Talk = { persona, full, byId, tidOf, online, nick2, TEAM: TAGS, TONE, MIX, line, ctx, post, dm, unread, chatter, TOPIC, rivals, isRv, hello, game, trade, tradeMe, sign, hurt, drafted, draftDay, playoffs, left, joined, levelUp, tidy, daily, press, share, offer, answered, reply, askFor, giveFor, roomReply, tacTxt, weakOf, store, findPlayer, skelKo, sounds, open, some, sn, factOf, flip };
+  HM.Talk = { persona, full, byId, tidOf, online, nick2, TEAM: TAGS, TONE, MIX, line, ctx, post, dm, unread, chatter, TOPIC, rivals, isRv, hello, game, trade, tradeMe, sign, hurt, drafted, draftDay, playoffs, left, joined, levelUp, tidy, daily, press, share, offer, answered, reply, askFor, giveFor, roomReply, tacTxt, weakOf, store, haggle, open, some, sn, factOf, flip };
 })();
