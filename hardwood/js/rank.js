@@ -186,7 +186,7 @@
   function fairNext(G, p) {
     nextOvr(G, p); const key = `${G.date}|${G.phase}`; if (nx.key !== key) { nx.key = key; nx.v.clear(); }
     let v = nx.v.get(p.pid); if (v !== undefined) return v;
-    const q = Object.create(p); q.ovr = nextOvr(G, p); q.pa = Math.max(q.ovr, p.pa); q.born = p.born - 1;
+    const q = Object.create(p); q.ovr = nextOvr(G, p); q.born = p.born - 1;
     nx.v.set(p.pid, v = AI.value(G, q, -1, { raw: true, strat: 'mid' })); return v;
   }
   const fairSide = (G, ps, ks) => U.sum(ps.map(id => fair(G, G.players[id]))) + U.sum(ks.map(id => fairPick(G, G.picks.find(k => k.id === id))));

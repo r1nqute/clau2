@@ -110,7 +110,7 @@
       const age = P.age(p, cy);
       const mv = F.marketValue(p, cy, age);
       const reasons = [];
-      let keep = AI.value(G, p, tid) + (i < 8 ? 3 : i < 10 ? 1 : 0);
+      let keep = AI.value(G, p, tid, { see: tid === G.userTid }) + (i < 8 ? 3 : i < 10 ? 1 : 0);
       if (dp.pos[p.pos].short) keep += 1.5;
       if (p.contract && p.contract.amt > mv * 1.4 && p.contract.amt > F.minSal(cy) * 2) reasons.push(`능력 대비 연봉이 높음(시장 가치 ${U.money(mv)})`);
       if (i >= 11) reasons.push(`로스터 ${i + 1}번째 — 출전 기회가 거의 없음`);
@@ -249,7 +249,7 @@
 
   // 팀의 핵심(내주지 않을) 선수 두 명
   function coreOf(G, tid) {
-    return L.roster(G, tid).map(p => ({ p, v: AI.value(G, p, tid) })).sort((a, b) => b.v - a.v).slice(0, 2).map(x => x.p.pid);
+    return L.roster(G, tid).map(p => ({ p, v: AI.value(G, p, tid, { see: tid === G.userTid }) })).sort((a, b) => b.v - a.v).slice(0, 2).map(x => x.p.pid);
   }
 
   // ---------- 전술 추천 ----------

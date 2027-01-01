@@ -10,13 +10,14 @@
   const salOf = (G, p) => p.contract ? F.salAt(p.contract, capYear(G)) || p.contract.amt : 0;
 
   // ---------- 가치 ----------
+  // opt.see: 내 코치가 나에게 조언할 때만 실제 잠재력을 본다. AI 감독은 나이와 순위로 어림한 값(P.guess)을 쓴다
   // opt.raw: 연봉이 몸값보다 훨씬 많은 계약은 마이너스(떠안는 쪽이 대가를 바란다)까지 그대로 돌려준다
   function value(G, p, tid, opt = {}) {
     const y = G.season;
     const age = P.age(p, y);
     const strat = opt.strat || (tid >= 0 ? G.teams[tid].strategy : 'mid');
     let v = p.ovr;
-    const pot = Math.max(p.ovr, p.pa);
+    const pot = opt.see ? Math.max(p.ovr, p.pa) : P.guess(p, age);
     if (age <= 24) v += (pot - p.ovr) * (strat === 'rebuild' ? 0.6 : strat === 'contend' ? 0.3 : 0.45);
     else if (age <= 26) v += (pot - p.ovr) * 0.2;
     if (age >= 30) v -= (age - 29) * (strat === 'rebuild' ? 2.0 : strat === 'contend' ? 0.6 : 1.1);
@@ -87,8 +88,8 @@
     return n >= 6 && up <= 1 ? 1.12 : 1;
   }
   // 내줄 때의 값: 우리에게 쓸모가 적어도 시장에서(우승을 노리는 팀에서도) 받을 수 있는 값보다 헐값에 내주지는 않는다
-  function giveValue(G, p, tid) {
-    const raw = strat => value(G, p, -1, { raw: true, strat }), fl = G.mode === 'rank' ? HM.Rank.floorOf(G, tid) : 1, own = Math.max(value(G, p, tid, { raw: true }), 0.85 * fl * raw('mid'), 0.8 * fl * raw('contend'));
+  function giveValue(G, p, tid, see) {
+    const raw = strat => value(G, p, -1, { raw: true, strat, see }), fl = G.mode === 'rank' ? HM.Rank.floorOf(G, tid) : 1, own = Math.max(value(G, p, tid, { raw: true, see }), 0.85 * fl * raw('mid'), 0.8 * fl * raw('contend'));
     if (own <= 0) return own * 0.6; // 부담스러운 계약은 조금 손해를 보고라도 넘기고 싶어 한다
     return Math.max(0.03, tid >= 0 && tid === p.tid ? own * icon(G, p) : own);
   }
@@ -159,14 +160,15 @@
   function tradeDelta(G, o, tid) {
     const gets = tid === o.a ? { p: o.bp, k: o.bk } : { p: o.ap, k: o.ak };
     const gives = tid === o.a ? { p: o.ap, k: o.ak } : { p: o.bp, k: o.bk };
-    const pv = ids => ids.reduce((s, id) => s + value(G, G.players[id], tid, { raw: true }), 0);
+    const see = tid === G.userTid; // 우리 쪽 셈(수석 코치)만 실제 잠재력을 안다
+    const pv = ids => ids.reduce((s, id) => s + value(G, G.players[id], tid, { raw: true, see }), 0);
     const kv = ids => ids.reduce((s, id) => s + pickValue(G, G.picks.find(x => x.id === id), tid), 0);
     // 받는 선수가 많으면 로스터 자리 값어치를 깎는다(2대1 남용 방지)
     const extra = Math.max(0, gets.p.length - gives.p.length);
     const getsV = pv(gets.p) + kv(gets.k);
-    const recvPlayers = gets.p.map(id => value(G, G.players[id], tid)).sort((a, b) => b - a);
+    const recvPlayers = gets.p.map(id => value(G, G.players[id], tid, { see })).sort((a, b) => b - a);
     const filler = recvPlayers.slice(1).reduce((s, x) => s + x * 0.25, 0) * (extra > 0 ? 1 : 0);
-    const m = money(G, o, tid), d = { gets: getsV - filler + F.cashValue(m.T.y, m.recv), gives: gives.p.reduce((s, id) => s + giveValue(G, G.players[id], tid), 0) + kv(gives.k) + F.cashValue(m.T.y, m.send) };
+    const m = money(G, o, tid), d = { gets: getsV - filler + F.cashValue(m.T.y, m.recv), gives: gives.p.reduce((s, id) => s + giveValue(G, G.players[id], tid, see), 0) + kv(gives.k) + F.cashValue(m.T.y, m.send) };
     const cost = taxCost(G, tid, m.T.pay, m.after);
     if (cost < 0) d.gets -= cost; else d.gives += cost;
     d.tax = m.taxNext - m.taxNow; d.icon = Math.max(1, ...gives.p.map(id => icon(G, G.players[id])));
@@ -415,7 +417,7 @@
     if (G.mode === 'rank') who = who.map(t => [t, HM.Rank.lvOf(G, t.tid) * 0.5 + Math.random()]).sort((a, b) => b[1] - a[1]).map(x => x[0]); // 시장을 자주 보는 감독이 먼저 채 간다
     for (const t of who.slice(0, 8)) {
       const ps = L.roster(G, t.tid).sort((a, b) => a.ovr - b.ovr), full = ps.length >= 15;
-      const out = ps.slice(0, 3).find(p => P.age(p, G.season) >= 23 && p.pa - p.ovr < 8 && p.contract && p.contract.exp <= cy && F.salAt(p.contract, cy) <= min(p) * 2.5 && !recent(p));
+      const out = ps.slice(0, 3).find(p => P.age(p, G.season) >= 23 && p.contract && p.contract.exp <= cy && F.salAt(p.contract, cy) <= min(p) * 2.5 && !recent(p));
       if (full && !out) continue;
       const floor = full ? out.ovr + 3 : (ps[2] || ps[0]).ovr, at = pos => ps.filter(x => x.pos === pos).length;
       const p = pool.filter(x => x.ovr >= floor && x.lastTid !== t.tid).sort((a, b) => (b.ovr - at(b.pos) * 1.2) - (a.ovr - at(a.pos) * 1.2))[0];
@@ -431,7 +433,7 @@
   const faTick = G => { for (const p of L.fas(G)) p.faDays = (p.faDays || 0) + 1; };
 
   // 재계약: 한 팀의 만료 선수를 정한다. 반환: { kept, left }
-  const worthOf = (G, p, y) => { const age = P.age(p, y); return F.cap(y) * F.shareFor(p.ovr + (age <= 24 ? (p.pa - p.ovr) * 0.4 : 0), y); };
+  const worthOf = (G, p, y) => { const age = P.age(p, y); return F.cap(y) * F.shareFor(p.ovr + (age <= 24 ? (P.guess(p, age) - p.ovr) * 0.4 : 0), y); };
   function resignTeam(G, t) {
     const y = G.season;
     const kept = [], left = [], user = t.tid === G.userTid, limit = F.payLimit(G, t.tid, y + 1);
@@ -455,7 +457,7 @@
     return left;
   }
   // 옵션: 재계약 기간이 시작될 때 다음 시즌 옵션을 정한다. 구단 옵션은 AI 구단만(우리 구단은 감독이 정한다)
-  function optionWorth(G, p, y) { return F.salAt(p.contract, y) <= worthOf(G, p, y) * 1.1 || p.contract.rookie && p.ovr + (P.age(p, y) <= 24 ? (p.pa - p.ovr) * 0.5 : 0) >= 70; }
+  function optionWorth(G, p, y) { return F.salAt(p.contract, y) <= worthOf(G, p, y) * 1.1 || p.contract.rookie && p.ovr + (P.age(p, y) <= 24 ? (P.guess(p, P.age(p, y)) - p.ovr) * 0.5 : 0) >= 70; }
   function takeOption(p, y) { const c = p.contract, i = y - c.y0; c.o = c.o.slice(0, i) + '.' + c.o.slice(i + 1); }
   function dropOption(p, y) { const c = p.contract; c.exp = y - 1; }
   function decideOptions(G, auto) {
@@ -479,7 +481,7 @@
 
   // ---------- 드래프트 ----------
   function draftScore(G, p, tid) {
-    const sk = G.mode === 'rank' ? HM.Rank.scoutK(G, tid) : 1, scout = 0.65 * p.pa + 0.35 * p.ovr + (U.hrand(p.pid + 's' + tid) - 0.5) * 7 * sk;
+    const sk = G.mode === 'rank' ? HM.Rank.scoutK(G, tid) : 1, pa = tid === G.userTid ? p.pa : P.guess(p, P.age(p, G.season)), scout = 0.65 * pa + 0.35 * p.ovr + (U.hrand(p.pid + 's' + tid) - 0.5) * 7 * sk;
     const rp = p.prospect && (p.prospect.realPick || p.prospect.mockRank || p.prospect.fakeRank), k = sk < 0.3 ? 0.2 : sk < 0.8 ? 0.4 : 0.55; // 눈이 좋은 감독일수록 예상 순위보다 제 평가를 믿는다
     if (rp) return (70 - rp) * k + scout * (1 - k);
     return scout;

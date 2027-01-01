@@ -1728,7 +1728,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   // 시장 가치(연봉 요구액)
   function marketValue(p, y, age) {
     let v = p.ovr;
-    if (age <= 24) v += Math.max(0, (p.pa - p.ovr)) * 0.35;
+    if (age <= 24) v += (HM.P.guess(p, age) - p.ovr) * 0.35; // 시장도 실제 잠재력은 모른다
     v -= ageCut(age);
     let amt = cap(y) * shareFor(v, y);
     const yrs = p.yearsPro || 0;
@@ -2996,6 +2996,15 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   P.age = (p, y) => Math.floor(y + 0.085 - p.born);
   P.ovr = p => Math.round(p.ovr);
   P.pot = p => Math.round(Math.max(p.ovr, p.pa));
+  // AI 감독이 보는 성장 여지: 실제 잠재력(p.pa)은 내 화면과 내 코치만 본다.
+  // AI는 누구나 아는 나이, 지금 능력, 지명(예상) 순위로 그 또래의 평균만큼 자란다고 어림한다
+  const ROOM = { 18: 8, 19: 7.2, 20: 6.6, 21: 5.5, 22: 3.8, 23: 2.8, 24: 2.4, 25: 2 };
+  P.guess = (p, age) => {
+    const r = p.prospect && (p.prospect.realPick || p.prospect.mockRank || p.prospect.fakeRank), k = p.draft && p.draft.pick;
+    let room = r ? Math.max(3.5, 9.6 - 1.5 * Math.log(r)) : age <= 18 ? 8 : ROOM[age] || 2;
+    if (!r && age <= 23) room += !k || k > 30 ? -0.8 : k <= 5 ? 1.5 : k <= 14 ? 0.5 : 0;
+    return Math.min(99, p.ovr + room);
+  };
   // 화면용 잠재력(실제 잠재력에 선수별 약간의 오차)
   P.potShown = (p, G) => {
     const age = P.age(p, G.season);
@@ -3438,10 +3447,9 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     if (age >= 27) p.pa = Math.max(p.ovr, p.pa - 1.5);
   }
 
-  // 다음 시즌 능력의 기댓값(운은 빼고): 나이 곡선과 잠재력으로 짐작한다. 실제 성장 모드에서는 다음 해의 실제 기록을 참고한다
+  // AI 감독이 짐작하는 다음 시즌 능력: 나이 곡선과 어림한 성장 여지만 쓴다. 실제 잠재력이나 다음 해의 실제 기록은 보지 않는다
   function expectNext(G, p) {
-    const y = G.season, age = P.age(p, y) + 1, gap = p.pa - p.ovr;
-    if (G.settings.prog === 'real' && p.rid && y + 1 <= D().last) { const s = L.snapAt(p.rid, y + 1); if (s) { const x = L.decodeSnap(s); return R.ovr(x.a, x.t) + 0.55 * (p.dev || 0); } }
+    const y = G.season, age = P.age(p, y) + 1, gap = P.guess(p, age - 1) - p.ovr;
     let d = ageCurve(age);
     if (age <= 25 && gap > 0) d += gap * (age <= 21 ? 0.22 : 0.17); else if (age <= 27 && gap > 0) d += gap * 0.1;
     if (gap <= 0 && d > 0) d *= 0.3;
@@ -3619,13 +3627,14 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   const salOf = (G, p) => p.contract ? F.salAt(p.contract, capYear(G)) || p.contract.amt : 0;
 
   // ---------- 가치 ----------
+  // opt.see: 내 코치가 나에게 조언할 때만 실제 잠재력을 본다. AI 감독은 나이와 순위로 어림한 값(P.guess)을 쓴다
   // opt.raw: 연봉이 몸값보다 훨씬 많은 계약은 마이너스(떠안는 쪽이 대가를 바란다)까지 그대로 돌려준다
   function value(G, p, tid, opt = {}) {
     const y = G.season;
     const age = P.age(p, y);
     const strat = opt.strat || (tid >= 0 ? G.teams[tid].strategy : 'mid');
     let v = p.ovr;
-    const pot = Math.max(p.ovr, p.pa);
+    const pot = opt.see ? Math.max(p.ovr, p.pa) : P.guess(p, age);
     if (age <= 24) v += (pot - p.ovr) * (strat === 'rebuild' ? 0.6 : strat === 'contend' ? 0.3 : 0.45);
     else if (age <= 26) v += (pot - p.ovr) * 0.2;
     if (age >= 30) v -= (age - 29) * (strat === 'rebuild' ? 2.0 : strat === 'contend' ? 0.6 : 1.1);
@@ -3696,8 +3705,8 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     return n >= 6 && up <= 1 ? 1.12 : 1;
   }
   // 내줄 때의 값: 우리에게 쓸모가 적어도 시장에서(우승을 노리는 팀에서도) 받을 수 있는 값보다 헐값에 내주지는 않는다
-  function giveValue(G, p, tid) {
-    const raw = strat => value(G, p, -1, { raw: true, strat }), fl = G.mode === 'rank' ? HM.Rank.floorOf(G, tid) : 1, own = Math.max(value(G, p, tid, { raw: true }), 0.85 * fl * raw('mid'), 0.8 * fl * raw('contend'));
+  function giveValue(G, p, tid, see) {
+    const raw = strat => value(G, p, -1, { raw: true, strat, see }), fl = G.mode === 'rank' ? HM.Rank.floorOf(G, tid) : 1, own = Math.max(value(G, p, tid, { raw: true, see }), 0.85 * fl * raw('mid'), 0.8 * fl * raw('contend'));
     if (own <= 0) return own * 0.6; // 부담스러운 계약은 조금 손해를 보고라도 넘기고 싶어 한다
     return Math.max(0.03, tid >= 0 && tid === p.tid ? own * icon(G, p) : own);
   }
@@ -3768,14 +3777,15 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   function tradeDelta(G, o, tid) {
     const gets = tid === o.a ? { p: o.bp, k: o.bk } : { p: o.ap, k: o.ak };
     const gives = tid === o.a ? { p: o.ap, k: o.ak } : { p: o.bp, k: o.bk };
-    const pv = ids => ids.reduce((s, id) => s + value(G, G.players[id], tid, { raw: true }), 0);
+    const see = tid === G.userTid; // 우리 쪽 셈(수석 코치)만 실제 잠재력을 안다
+    const pv = ids => ids.reduce((s, id) => s + value(G, G.players[id], tid, { raw: true, see }), 0);
     const kv = ids => ids.reduce((s, id) => s + pickValue(G, G.picks.find(x => x.id === id), tid), 0);
     // 받는 선수가 많으면 로스터 자리 값어치를 깎는다(2대1 남용 방지)
     const extra = Math.max(0, gets.p.length - gives.p.length);
     const getsV = pv(gets.p) + kv(gets.k);
-    const recvPlayers = gets.p.map(id => value(G, G.players[id], tid)).sort((a, b) => b - a);
+    const recvPlayers = gets.p.map(id => value(G, G.players[id], tid, { see })).sort((a, b) => b - a);
     const filler = recvPlayers.slice(1).reduce((s, x) => s + x * 0.25, 0) * (extra > 0 ? 1 : 0);
-    const m = money(G, o, tid), d = { gets: getsV - filler + F.cashValue(m.T.y, m.recv), gives: gives.p.reduce((s, id) => s + giveValue(G, G.players[id], tid), 0) + kv(gives.k) + F.cashValue(m.T.y, m.send) };
+    const m = money(G, o, tid), d = { gets: getsV - filler + F.cashValue(m.T.y, m.recv), gives: gives.p.reduce((s, id) => s + giveValue(G, G.players[id], tid, see), 0) + kv(gives.k) + F.cashValue(m.T.y, m.send) };
     const cost = taxCost(G, tid, m.T.pay, m.after);
     if (cost < 0) d.gets -= cost; else d.gives += cost;
     d.tax = m.taxNext - m.taxNow; d.icon = Math.max(1, ...gives.p.map(id => icon(G, G.players[id])));
@@ -4024,7 +4034,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     if (G.mode === 'rank') who = who.map(t => [t, HM.Rank.lvOf(G, t.tid) * 0.5 + Math.random()]).sort((a, b) => b[1] - a[1]).map(x => x[0]); // 시장을 자주 보는 감독이 먼저 채 간다
     for (const t of who.slice(0, 8)) {
       const ps = L.roster(G, t.tid).sort((a, b) => a.ovr - b.ovr), full = ps.length >= 15;
-      const out = ps.slice(0, 3).find(p => P.age(p, G.season) >= 23 && p.pa - p.ovr < 8 && p.contract && p.contract.exp <= cy && F.salAt(p.contract, cy) <= min(p) * 2.5 && !recent(p));
+      const out = ps.slice(0, 3).find(p => P.age(p, G.season) >= 23 && p.contract && p.contract.exp <= cy && F.salAt(p.contract, cy) <= min(p) * 2.5 && !recent(p));
       if (full && !out) continue;
       const floor = full ? out.ovr + 3 : (ps[2] || ps[0]).ovr, at = pos => ps.filter(x => x.pos === pos).length;
       const p = pool.filter(x => x.ovr >= floor && x.lastTid !== t.tid).sort((a, b) => (b.ovr - at(b.pos) * 1.2) - (a.ovr - at(a.pos) * 1.2))[0];
@@ -4040,7 +4050,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   const faTick = G => { for (const p of L.fas(G)) p.faDays = (p.faDays || 0) + 1; };
 
   // 재계약: 한 팀의 만료 선수를 정한다. 반환: { kept, left }
-  const worthOf = (G, p, y) => { const age = P.age(p, y); return F.cap(y) * F.shareFor(p.ovr + (age <= 24 ? (p.pa - p.ovr) * 0.4 : 0), y); };
+  const worthOf = (G, p, y) => { const age = P.age(p, y); return F.cap(y) * F.shareFor(p.ovr + (age <= 24 ? (P.guess(p, age) - p.ovr) * 0.4 : 0), y); };
   function resignTeam(G, t) {
     const y = G.season;
     const kept = [], left = [], user = t.tid === G.userTid, limit = F.payLimit(G, t.tid, y + 1);
@@ -4064,7 +4074,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     return left;
   }
   // 옵션: 재계약 기간이 시작될 때 다음 시즌 옵션을 정한다. 구단 옵션은 AI 구단만(우리 구단은 감독이 정한다)
-  function optionWorth(G, p, y) { return F.salAt(p.contract, y) <= worthOf(G, p, y) * 1.1 || p.contract.rookie && p.ovr + (P.age(p, y) <= 24 ? (p.pa - p.ovr) * 0.5 : 0) >= 70; }
+  function optionWorth(G, p, y) { return F.salAt(p.contract, y) <= worthOf(G, p, y) * 1.1 || p.contract.rookie && p.ovr + (P.age(p, y) <= 24 ? (P.guess(p, P.age(p, y)) - p.ovr) * 0.5 : 0) >= 70; }
   function takeOption(p, y) { const c = p.contract, i = y - c.y0; c.o = c.o.slice(0, i) + '.' + c.o.slice(i + 1); }
   function dropOption(p, y) { const c = p.contract; c.exp = y - 1; }
   function decideOptions(G, auto) {
@@ -4088,7 +4098,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
 
   // ---------- 드래프트 ----------
   function draftScore(G, p, tid) {
-    const sk = G.mode === 'rank' ? HM.Rank.scoutK(G, tid) : 1, scout = 0.65 * p.pa + 0.35 * p.ovr + (U.hrand(p.pid + 's' + tid) - 0.5) * 7 * sk;
+    const sk = G.mode === 'rank' ? HM.Rank.scoutK(G, tid) : 1, pa = tid === G.userTid ? p.pa : P.guess(p, P.age(p, G.season)), scout = 0.65 * pa + 0.35 * p.ovr + (U.hrand(p.pid + 's' + tid) - 0.5) * 7 * sk;
     const rp = p.prospect && (p.prospect.realPick || p.prospect.mockRank || p.prospect.fakeRank), k = sk < 0.3 ? 0.2 : sk < 0.8 ? 0.4 : 0.55; // 눈이 좋은 감독일수록 예상 순위보다 제 평가를 믿는다
     if (rp) return (70 - rp) * k + scout * (1 - k);
     return scout;
@@ -4550,7 +4560,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
       const age = P.age(p, cy);
       const mv = F.marketValue(p, cy, age);
       const reasons = [];
-      let keep = AI.value(G, p, tid) + (i < 8 ? 3 : i < 10 ? 1 : 0);
+      let keep = AI.value(G, p, tid, { see: tid === G.userTid }) + (i < 8 ? 3 : i < 10 ? 1 : 0);
       if (dp.pos[p.pos].short) keep += 1.5;
       if (p.contract && p.contract.amt > mv * 1.4 && p.contract.amt > F.minSal(cy) * 2) reasons.push(`능력 대비 연봉이 높음(시장 가치 ${U.money(mv)})`);
       if (i >= 11) reasons.push(`로스터 ${i + 1}번째 — 출전 기회가 거의 없음`);
@@ -4689,7 +4699,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
 
   // 팀의 핵심(내주지 않을) 선수 두 명
   function coreOf(G, tid) {
-    return L.roster(G, tid).map(p => ({ p, v: AI.value(G, p, tid) })).sort((a, b) => b.v - a.v).slice(0, 2).map(x => x.p.pid);
+    return L.roster(G, tid).map(p => ({ p, v: AI.value(G, p, tid, { see: tid === G.userTid }) })).sort((a, b) => b.v - a.v).slice(0, 2).map(x => x.p.pid);
   }
 
   // ---------- 전술 추천 ----------
@@ -7152,7 +7162,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   function fairNext(G, p) {
     nextOvr(G, p); const key = `${G.date}|${G.phase}`; if (nx.key !== key) { nx.key = key; nx.v.clear(); }
     let v = nx.v.get(p.pid); if (v !== undefined) return v;
-    const q = Object.create(p); q.ovr = nextOvr(G, p); q.pa = Math.max(q.ovr, p.pa); q.born = p.born - 1;
+    const q = Object.create(p); q.ovr = nextOvr(G, p); q.born = p.born - 1;
     nx.v.set(p.pid, v = AI.value(G, q, -1, { raw: true, strat: 'mid' })); return v;
   }
   const fairSide = (G, ps, ks) => U.sum(ps.map(id => fair(G, G.players[id]))) + U.sum(ks.map(id => fairPick(G, G.picks.find(k => k.id === id))));
@@ -8796,10 +8806,10 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   };
   Press.drafted = (G, r) => {
     const p = G.players[r.pid], y = G.draft.year, me = r.tid === G.userTid, T = nk(G, r.tid), Pn = sn(p), sd = y + 'd' + r.pick;
-    if (r.pick === 1 || me) add(G, { c: 'draft', k: 'pick', w: r.pick === 1 ? 84 : r.round === 1 ? 58 : 44, h: r.pick === 1 ? pk(sd, [`전체 1순위 ${Pn}, ${T} 유니폼 입었다`, `${T}의 선택은 ${Pn}…${y} 드래프트 1순위`]) : `${T}, 전체 ${r.pick}순위로 ${Pn} 지명`, s: `${J(nm(G, r.tid), '이/가')} ${y} 드래프트 전체 ${r.pick}순위로 ${p.name}(${POSN(p)}, ${P.age(p, y + 1)}세)를 뽑았다.`, b: [`키 ${p.hgt}cm의 ${J(p.name, '은/는')} ${p.college ? `${p.college} 출신이다. ` : ''}${p.pa >= 88 ? '리그를 대표할 재목으로 꼽힌다.' : p.pa >= 82 ? '주전으로 자랄 가능성이 크다는 평가다.' : p.pa >= 76 ? '꾸준히 키우면 제 몫을 할 선수로 평가된다.' : '벤치에서 시작해 자리를 잡아야 한다.'}`, `${J(T, '은/는')} 지난 시즌 ${wl(G, r.tid)}를 기록했다.`], p: [p], t: [r.tid], z: { t: 'num', v: `${r.pick}순위`, u: Pn, tid: r.tid, ic: 'cap' }, e: 'draft' });
+    if (r.pick === 1 || me) add(G, { c: 'draft', k: 'pick', w: r.pick === 1 ? 84 : r.round === 1 ? 58 : 44, h: r.pick === 1 ? pk(sd, [`전체 1순위 ${Pn}, ${T} 유니폼 입었다`, `${T}의 선택은 ${Pn}…${y} 드래프트 1순위`]) : `${T}, 전체 ${r.pick}순위로 ${Pn} 지명`, s: `${J(nm(G, r.tid), '이/가')} ${y} 드래프트 전체 ${r.pick}순위로 ${p.name}(${POSN(p)}, ${P.age(p, y + 1)}세)를 뽑았다.`, b: [`키 ${p.hgt}cm의 ${J(p.name, '은/는')} ${p.college ? `${p.college} 출신이다. ` : ''}${P.guess(p, P.age(p, y)) >= 84 ? '리그를 대표할 재목으로 꼽힌다.' : P.guess(p, P.age(p, y)) >= 79 ? '주전으로 자랄 가능성이 크다는 평가다.' : P.guess(p, P.age(p, y)) >= 73 ? '꾸준히 키우면 제 몫을 할 선수로 평가된다.' : '벤치에서 시작해 자리를 잡아야 한다.'}`, `${J(T, '은/는')} 지난 시즌 ${wl(G, r.tid)}를 기록했다.`], p: [p], t: [r.tid], z: { t: 'num', v: `${r.pick}순위`, u: Pn, tid: r.tid, ic: 'cap' }, e: 'draft' });
     const dr = G.draft; if (dr.idx < dr.order.length - 1) return;
     // 모든 지명이 끝났다: 총정리
-    const res = dr.results, cls = res.map(x => G.players[x.pid]), rk = cls.slice().sort((a, b) => b.pa * 0.65 + b.ovr * 0.35 - a.pa * 0.65 - a.ovr * 0.35), steal = res.filter(x => x.pick >= 15 && rk.indexOf(G.players[x.pid]) < 14).sort((a, b) => b.pick - rk.indexOf(G.players[b.pid]) - a.pick + rk.indexOf(G.players[a.pid]))[0], mine = res.filter(x => x.tid === G.userTid);
+    const res = dr.results, cls = res.map(x => G.players[x.pid]), rk = cls.slice().sort((a, b) => AI.draftScore(G, b, -1) - AI.draftScore(G, a, -1)), steal = res.filter(x => x.pick >= 15 && rk.indexOf(G.players[x.pid]) < 14).sort((a, b) => b.pick - rk.indexOf(G.players[b.pid]) - a.pick + rk.indexOf(G.players[a.pid]))[0], mine = res.filter(x => x.tid === G.userTid);
     add(G, { c: 'draft', k: 'draftAll', w: 60, h: steal ? `${y} 드래프트 총정리…최고의 횡재는 ${steal.pick}순위 ${sn(G.players[steal.pid])}` : `${y} 드래프트 총정리…상위 10명은 이 얼굴들`, s: `${y} 드래프트가 ${res.length}번의 지명을 끝으로 막을 내렸다.`, b: [steal ? `하드우드 뉴스가 꼽은 횡재는 전체 ${steal.pick}순위로 ${nk(G, steal.tid)}에 간 ${G.players[steal.pid].name}다. 평가로는 로터리 안쪽 감이라는 이야기를 들었다.` : '', mine.length ? `${J(nk(G, G.userTid), '은/는')} ${J(list(mine.map(x => `${x.pick}순위 ${G.players[x.pid].name}`)), '을/를')} 데려왔다.` : `${J(nk(G, G.userTid), '은/는')} 이번 드래프트에서 지명권이 없었다.`], p: [res[0] && res[0].pid, steal && steal.pid].map(id => G.players[id]), t: [res[0].tid, steal ? steal.tid : -1], tb: { t: '상위 10순위', h: ['순위', '팀', '선수', '포지션'], r: res.slice(0, 10).map(x => [String(x.pick), '@t:' + x.tid, '@p:' + x.pid, G.players[x.pid].pos]) }, z: { t: 'num', v: 'DRAFT', u: `${y} 총정리`, tid: res[0].tid, ic: 'cap' }, e: 'draft' });
   };
   Press.retired = (G, rl) => {
@@ -8862,7 +8872,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
   // 시즌 전망: 새 게임을 시작했을 때와 해마다 프리시즌에
   Press.opening = G => {
     const y = G.season, B = box(G), seas = U.seasonLabel(y); for (const k of ['st', 'hi', 'pow', 'race', 'story', 'out', 'rum', 'bench', 'wk', 'fin', 'fa']) delete B.f[k]; B.top = []; B.f.last = G.date;
-    const pr = powRank(G).map(x => x[0]), me = pr.indexOf(G.userTid) + 1, A = pr[0], d = D(), last = y - 1 >= G.startYear ? (G.history[y - 1] || {}).champ : (G.teams.find(t => titles(G, t.tid)[0] === y - 1) || {}).tid, kid = Object.values(G.players).filter(p => p.tid >= 0 && P.age(p, y) <= 23 && p.yearsPro >= 1 && p.ovr < 84).sort((a, b) => b.pa - b.ovr + b.ovr * 0.35 - (a.pa - a.ovr + a.ovr * 0.35)).slice(0, 3), rook = Object.values(G.players).filter(p => p.tid >= 0 && p.yearsPro === 0).sort((a, b) => b.ovr + b.pa * 0.5 - a.ovr - a.pa * 0.5)[0], ps = ros(G, A).slice(0, 2);
+    const pr = powRank(G).map(x => x[0]), me = pr.indexOf(G.userTid) + 1, A = pr[0], d = D(), last = y - 1 >= G.startYear ? (G.history[y - 1] || {}).champ : (G.teams.find(t => titles(G, t.tid)[0] === y - 1) || {}).tid, kid = Object.values(G.players).filter(p => p.tid >= 0 && P.age(p, y) <= 23 && p.yearsPro >= 1 && p.ovr < 84).sort((a, b) => P.guess(b, P.age(b, y)) - b.ovr + b.ovr * 0.35 - (P.guess(a, P.age(a, y)) - a.ovr + a.ovr * 0.35)).slice(0, 3), rook = Object.values(G.players).filter(p => p.tid >= 0 && p.yearsPro === 0).sort((a, b) => b.ovr + P.guess(b, P.age(b, y)) * 0.5 - a.ovr - P.guess(a, P.age(a, y)) * 0.5)[0], ps = ros(G, A).slice(0, 2);
     void d;
     add(G, { c: 'story', k: 'preview', w: 78, h: pk(y + 'op', [`${seas} 시즌 전망…우승 후보 1순위는 ${nk(G, A)}`, `누가 ${nk(G, A)}를 막을까…${seas} 시즌 미리 보기`.replace(`${nk(G, A)}를`, J(nk(G, A), '을/를'))]), s: `${seas} 시즌이 ${dd(G.cal.open)} 막을 올린다. 하드우드 뉴스 전력 지수 1위는 ${J(nm(G, A), '이다/다')}.`, b: [`${J(list(ps.map(p => `${p.name}(${Math.round(p.ovr)})`)), '을/를')} 앞세운 ${J(nk(G, A), '이/가')} 가장 앞서 있고, ${J(list(pr.slice(1, 4).map(t => nm(G, t))), '이/가')} 뒤를 쫓는다.`, last !== undefined ? last === A ? `지난 시즌 챔피언이기도 한 ${J(nk(G, last), '은/는')} 2년 연속 우승을 노린다.` : `디펜딩 챔피언 ${J(nm(G, last), '은/는')} 전력 ${pr.indexOf(last) + 1}위로 평가된다.` : '', kid.length ? `올 시즌 한 단계 올라설 얼굴로는 ${J(list(kid.map(p => p.name)), '이/가')} 꼽힌다.` : '', rook ? `신인 가운데서는 ${nk(G, rook.tid)}의 ${J(rook.name, '이/가')} 가장 먼저 눈에 들어온다.` : ''], p: [...ps, kid[0], rook], t: [A, pr[1], last ?? -1], tb: { t: '개막 전 전력 순위', h: ['순위', '팀', '핵심 선수'], r: pr.slice(0, 10).map((t, i) => [String(i + 1), '@t:' + t, ros(G, t).slice(0, 2).map(sn).join(', ')]) }, z: { t: 'vs', a: A, b: pr[1], x: seas }, e: 'preview' });
     preseason(G, pr);
@@ -8874,7 +8884,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     const y = G.season, me = G.userTid, all = Object.values(G.players).filter(p => p.tid >= 0), lead = p => L.roster(G, p.tid).every(x => x.ovr <= p.ovr) ? 1.5 : 0;
     const mv = all.filter(p => !(p.injury && p.injury.days > 30)).map(p => ({ p, v: p.ovr + lead(p) - (pr.indexOf(p.tid) + 1) * 0.14 })).sort((a, b) => b.v - a.v).slice(0, 6).map(x => x.p), was = mv.find(p => (p.awards || []).some(a => a.s === y - 1 && a.k === 'MVP') || p.rid && (D().awards[p.rid] || '').split(',').includes(`${y - 1}:MVP`));
     if (mv.length > 4) add(G, { c: 'story', k: 'mvpPre', w: 57, h: pk(y + 'mp', [`MVP는 누구 손에…${sn(mv[0])}부터 ${sn(mv[4])}까지`, `시즌 전 MVP 후보 1순위는 ${sn(mv[0])}`]), s: `${J(nm(G, mv[0].tid), '의/의')} ${J(mv[0].name, '이/가')} 개막을 앞둔 MVP 전망에서 맨 앞에 섰다.`, b: [form(G, mv[0]) ? `${J(sn(mv[0]), '은/는')} ${J(form(G, mv[0]), '을/를')} 기록했다.` : '', `${J(list([mv[1], mv[2]].map(p => `${p.name}(${nk(G, p.tid)})`)), '이/가')} 바로 뒤에서 기회를 노린다.`, was && was !== mv[0] ? `지난 시즌 수상자 ${J(was.name, '은/는')} ${mv.indexOf(was) + 1}위로 꼽혔다.` : was ? '지난 시즌에 이은 연속 수상에 도전한다.' : ''], p: mv.slice(0, 5), t: [mv[0].tid, mv[1].tid], tb: { t: '개막 전 MVP 후보', h: ['순위', '선수', '팀', '나이', '능력'], r: mv.map((p, i) => [String(i + 1), '@p:' + p.pid, '@t:' + p.tid, String(P.age(p, y)), String(Math.round(p.ovr))]) }, z: { t: 'num', v: 'MVP', u: '개막 전 후보', tid: mv[0].tid, ic: 'medal' }, e: 'mvp' });
-    const rk = all.filter(p => p.yearsPro === 0).sort((a, b) => b.ovr + b.pa * 0.3 - a.ovr - a.pa * 0.3).slice(0, 7), pn = p => p.draft && p.draft.year === y - 1 && p.draft.pick ? `${p.draft.pick}순위` : '-';
+    const rk = all.filter(p => p.yearsPro === 0).sort((a, b) => b.ovr + P.guess(b, P.age(b, y)) * 0.3 - a.ovr - P.guess(a, P.age(a, y)) * 0.3).slice(0, 7), pn = p => p.draft && p.draft.year === y - 1 && p.draft.pick ? `${p.draft.pick}순위` : '-';
     if (rk.length > 3) add(G, { c: 'story', k: 'rookPre', w: 46, h: pk(y + 'rp', [`새 얼굴이 온다…가장 먼저 볼 신인은 ${sn(rk[0])}`, `신인왕 경쟁 미리 보기…${list(rk.slice(0, 2).map(sn))}`]), s: `${J(`${nk(G, rk[0].tid)}의 ${rk[0].name}`, '을/를')} 비롯한 신인들이 첫 시즌을 준비하고 있다.`, b: [`${J(rk[0].name, '은/는')} ${rk[0].hgt}cm ${POSN(rk[0])}다. ${pn(rk[0]) !== '-' ? `지난 드래프트에서 전체 ${pn(rk[0])}로 뽑혔다.` : ''}`, `${J(list(rk.slice(1, 3).map(p => `${p.name}(${nk(G, p.tid)})`)), '도/도')} 곧바로 출전 시간을 받을 것으로 보인다.`], p: rk.slice(0, 4), t: [rk[0].tid, rk[1].tid], tb: { t: '주목할 신인', h: ['선수', '팀', '포지션', '지명', '능력'], r: rk.map(p => ['@p:' + p.pid, '@t:' + p.tid, p.pos, pn(p), String(Math.round(p.ovr))]) }, z: { t: 'num', v: 'ROOKIE', u: U.seasonLabel(y), tid: rk[0].tid, ic: 'star' }, e: 'rook' });
     const cf = G.teams[me].conf, cs = pr.filter(t => G.teams[t].conf === cf), mine = cs.indexOf(me) + 1, cut = Math.min(8, cs.length - 1);
     add(G, { c: 'story', k: 'confPre', w: 44, h: `${conf(cf)} 순위 예상…${nk(G, cs[0])} 1위, ${J(nk(G, me), '은/는')} ${mine}위`.replace(cs[0] === me ? `${nk(G, me)} 1위, ${J(nk(G, me), '은/는')} 1위` : '\u0000', `맨 위에 ${nk(G, me)}`), s: `하드우드 뉴스 분석팀이 전력으로 ${conf(cf)} 컨퍼런스 순위를 미리 매겼다. 1위는 ${J(nm(G, cs[0]), '이다/다')}.`, b: [`플레이오프 막차를 탈 8위 자리에는 ${J(nm(G, cs[cut - 1]), '이/가')} 놓였고, ${J(nm(G, cs[cut]), '이/가')} 바로 아래에서 기다린다.`, `${J(nm(G, me), '은/는')} ${mine}위로 예상됐다. ${mine <= 3 ? '기대가 큰 만큼 부담도 크다.' : mine <= cut ? '봄 농구를 바라볼 만한 전력이라는 평가다.' : '예상을 뒤집는 것은 이제 벤치와 선수들의 몫이다.'}`], t: [me, cs[0]], tb: { t: `${conf(cf)} 예상 순위`, h: ['순위', '팀', '핵심 선수'], r: cs.map((t, i) => [String(i + 1), '@t:' + t, ros(G, t).slice(0, 2).map(sn).join(', ')]) }, z: { t: 'num', v: `${mine}위`, u: `${conf(cf)} 예상`, tid: me, ic: 'ladder' }, e: 'rank' });
@@ -10990,7 +11000,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
     return `<div class="fbar">${App.seg('squad', App.VIEWS, tab)}${App.seg('squadPos', App.POSF, pf)}${tab === 'stats' ? App.seg('squadPo', [['0', '정규시즌'], ['1', '플레이오프']], po) : ''}</div>
       <section class="card tight">${App.rosterTable('squad-' + tab, ps, { tab, po, own: true })}</section>
       <div class="kpis" style="margin-top:10px">${kp.map(([a, b, d]) => `<div><h3>${a}</h3><b>${b}</b><div class="small muted">${d}</div></div>`).join('')}</div>
-      <p class="note" style="margin-top:10px">${{ ov: '<b>능력</b>은 100점 만점의 종합치, <b>잠재력</b>은 스카우트가 본 최고 도달치입니다. ▲▼는 이번 시즌 시작과 비교한 변화입니다. <span class="hide-m">이름에 마우스를 올리면 요약이, 오른쪽 단추(또는 끝의 ⌄)를 누르면 선수 메뉴가 나옵니다.</span><span class="show-m">선수 줄을 누르면 요약과 메뉴가 나옵니다.</span>', attr: '능력치는 1~20입니다. ▲▼는 지난 시즌이 끝났을 때와 비교해 오르고 내린 능력치입니다.', stats: 'TS%는 3점과 자유투까지 넣어 계산한 슛 효율, +/-는 코트에 있을 때의 경기당 득실입니다.', con: '시장 가치는 능력·나이와 그 시즌 샐러리캡으로 추정한 값입니다. 가치 대비가 +이면 싸게 쓰는 계약입니다.', cond: '부상 위험은 최근 출전 부하와 나이(32세부터)로 계산하고, 실제 부상 확률에 그대로 쓰입니다. 출전 시간을 줄이면 며칠 안에 내려갑니다.' }[tab]}</p>`;
+      <p class="note" style="margin-top:10px">${{ ov: '<b>능력</b>은 100점 만점의 종합치, <b>잠재력</b>은 스카우트가 본 최고 도달치로, AI 감독은 볼 수 없고 우리만 압니다. ▲▼는 이번 시즌 시작과 비교한 변화입니다. <span class="hide-m">이름에 마우스를 올리면 요약이, 오른쪽 단추(또는 끝의 ⌄)를 누르면 선수 메뉴가 나옵니다.</span><span class="show-m">선수 줄을 누르면 요약과 메뉴가 나옵니다.</span>', attr: '능력치는 1~20입니다. ▲▼는 지난 시즌이 끝났을 때와 비교해 오르고 내린 능력치입니다.', stats: 'TS%는 3점과 자유투까지 넣어 계산한 슛 효율, +/-는 코트에 있을 때의 경기당 득실입니다.', con: '시장 가치는 능력·나이와 그 시즌 샐러리캡으로 추정한 값입니다. 가치 대비가 +이면 싸게 쓰는 계약입니다.', cond: '부상 위험은 최근 출전 부하와 나이(32세부터)로 계산하고, 실제 부상 확률에 그대로 쓰입니다. 출전 시간을 줄이면 며칠 안에 내려갑니다.' }[tab]}</p>`;
   };
 
   // ---------- 뎁스 차트 ----------
@@ -12641,7 +12651,7 @@ globalThis.HM_DATA={"v":1,"first":1978,"last":2027,"built":"2026-12-31","gNow":2
       const fav = star.length ? App.panel('관심 후보', star.slice(0, 8).map(p => `<div class="pko"><b class="num">${rank.get(p.pid)}</b><span>${App.plink(p)}</span><span class="small muted">${p.pos}</span>${App.stars(P.potShown(p, G))}</div>`).join(''), { ic: 'star', cls: 'tight' }) : '';
       side = App.panel('우리 지명권', mine.length ? mine.map(k => `<div class="pko"><b>${k.round}R</b>${k.orig !== G.userTid ? App.tchip(G.teams[k.orig]) : ''}<span>${App.pickProj(k)}</span></div>`).join('') : App.empty('올해 지명권이 없습니다', '트레이드로 얻을 수 있습니다'), { ic: 'cap', cls: mine.length ? 'tight' : '', r: App.more('trade/picks', '모든 지명권') }) + (top ? App.panel('로터리 결과', top, { ic: 'medal', cls: 'tight', r: App.more('draft/lottery', '자세히') }) : '') + needBox + fav + view;
     }
-    return `${first}<div class="cols"${first ? ' style="margin-top:10px"' : ''}><div>${table}<p class="note" style="margin-top:10px">예상 능력과 잠재력은 스카우트 평가라 오차가 있습니다. ${mock ? '아직 열리지 않은 드래프트라 지금 모의 드래프트에 오른 실제 후보들로 채웠고, 능력은 순위로 추정했습니다.' : real ? '실제 역사에 있던 드래프트라 실제 선수들이 나옵니다. 다른 팀들은 대체로 실제 지명 순서를 참고하지만 그대로 따르지는 않습니다.' : '실제 자료가 없는 미래 드래프트라 가상의 선수들입니다.'}</p></div><div class="stack">${side}</div></div>`;
+    return `${first}<div class="cols"${first ? ' style="margin-top:10px"' : ''}><div>${table}<p class="note" style="margin-top:10px">예상 능력과 잠재력은 스카우트 평가라 오차가 있습니다. 잠재력은 우리만 보고, AI 감독은 모릅니다. ${mock ? '아직 열리지 않은 드래프트라 지금 모의 드래프트에 오른 실제 후보들로 채웠고, 능력은 순위로 추정했습니다.' : real ? '실제 역사에 있던 드래프트라 실제 선수들이 나옵니다. 다른 팀들은 대체로 실제 지명 순서를 참고하지만 그대로 따르지는 않습니다.' : '실제 자료가 없는 미래 드래프트라 가상의 선수들입니다.'}</p></div><div class="stack">${side}</div></div>`;
   }
   const resRow = (pick, t, p, extra, me) => `<div class="pko ${me ? 'me' : ''}"><b class="num">${pick}</b>${t ? App.tchip(t) : ''}<span>${p ? App.plink(p) : '-'}</span><span class="small muted">${p ? p.pos : ''}</span>${extra ? `<span class="faint small">${extra}</span>` : ''}</div>`;
   A.draftReal = el => { App.ui.tabs.draftReal = el.checked ? '1' : '0'; App.rerender(); };

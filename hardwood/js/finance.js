@@ -107,7 +107,7 @@
   // 시장 가치(연봉 요구액)
   function marketValue(p, y, age) {
     let v = p.ovr;
-    if (age <= 24) v += Math.max(0, (p.pa - p.ovr)) * 0.35;
+    if (age <= 24) v += (HM.P.guess(p, age) - p.ovr) * 0.35; // 시장도 실제 잠재력은 모른다
     v -= ageCut(age);
     let amt = cap(y) * shareFor(v, y);
     const yrs = p.yearsPro || 0;

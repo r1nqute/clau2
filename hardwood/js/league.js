@@ -52,6 +52,15 @@
   P.age = (p, y) => Math.floor(y + 0.085 - p.born);
   P.ovr = p => Math.round(p.ovr);
   P.pot = p => Math.round(Math.max(p.ovr, p.pa));
+  // AI 감독이 보는 성장 여지: 실제 잠재력(p.pa)은 내 화면과 내 코치만 본다.
+  // AI는 누구나 아는 나이, 지금 능력, 지명(예상) 순위로 그 또래의 평균만큼 자란다고 어림한다
+  const ROOM = { 18: 8, 19: 7.2, 20: 6.6, 21: 5.5, 22: 3.8, 23: 2.8, 24: 2.4, 25: 2 };
+  P.guess = (p, age) => {
+    const r = p.prospect && (p.prospect.realPick || p.prospect.mockRank || p.prospect.fakeRank), k = p.draft && p.draft.pick;
+    let room = r ? Math.max(3.5, 9.6 - 1.5 * Math.log(r)) : age <= 18 ? 8 : ROOM[age] || 2;
+    if (!r && age <= 23) room += !k || k > 30 ? -0.8 : k <= 5 ? 1.5 : k <= 14 ? 0.5 : 0;
+    return Math.min(99, p.ovr + room);
+  };
   // 화면용 잠재력(실제 잠재력에 선수별 약간의 오차)
   P.potShown = (p, G) => {
     const age = P.age(p, G.season);
